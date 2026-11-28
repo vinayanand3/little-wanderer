@@ -2,6 +2,8 @@
 
 A quiet, desktop-browser exploration game designed for relaxation. Wander with your loyal dog across five illustrated worlds, pause for small moments of calm, and collect poetic memories at your own pace.
 
+**▶ [Play Little Wanderer now on GitHub Pages](https://vinayanand3.github.io/little-wanderer/)**
+
 ## Worlds
 
 All five worlds are freely visitable from **Pause (`Esc`) → Visit Another Location**:
