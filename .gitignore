@@ -1,0 +1,8 @@
+# Internal visual references (excluded from release per assets/LICENSES.md)
+references/
+
+# Local verification artifacts & OS files
+output/
+.DS_Store
+__pycache__/
+*.pyc

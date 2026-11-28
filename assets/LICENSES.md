@@ -1,0 +1,21 @@
+# Asset provenance
+
+The original Whispering Woods panorama, traveler, and dog illustrations were generated for Little Wanderer with OpenAI ImageGen on November 26, 2026. The active Whispering Woods panorama, `backgrounds/quiet-woods.webp`, is an ImageGen edit of the original dated November 27, 2026 (`references/art-source/quiet-woods-panorama.png`). Runtime sprite crops retain clean transparent alpha. The two gait atlases (`characters/traveler/gait.webp` and `characters/dog/gait.webp`) are derived from the original walk crops by independently posing the limbs with `tools/build_walk_cycles.py`.
+
+On November 28, 2026, five additional original storybook illustrations were generated via the project's AI image-generation workflow and archived as raw PNGs under `references/art-source/` before cropping, alpha cleaning, and WebP encoding:
+- `characters/traveler/hop.webp` (`references/art-source/traveler-hop.png`) — dedicated mid-hop pose for the traveler, alpha-keyed with a 12px transparent margin.
+- `backgrounds/water-city.webp` (`references/art-source/water-city-panorama.png`) — 3840×1280 Water City panorama.
+- `backgrounds/starfall-dunes.webp` (`references/art-source/starfall-dunes-panorama.png`) — 3840×1280 Starfall Dunes panorama.
+- `backgrounds/bamboo-sanctuary.webp` (`references/art-source/bamboo-sanctuary-panorama.png`) — 3840×1280 Bamboo Sanctuary panorama.
+- `backgrounds/sunset-village.webp` (`references/art-source/sunset-village-panorama.png`) — 3840×1280 Sunset Village panorama.
+- `effects/caravan.webp` (`references/art-source/caravan.png`) — 960×360 Starfall Dunes desert lantern caravan sprite, alpha-keyed with a 12px transparent margin.
+- `effects/ferns.webp` (`references/art-source/foliage.png`) — 640×456 foreground painterly ferns extracted from the original foliage sheet.
+- `effects/gondola.webp` (512×192), `effects/koi.webp` (320×140), `effects/songbird.webp` (256×160), and `effects/canal-bird.webp` (256×160) — original painterly prop sprites crafted locally in Python/PIL matching the project's storybook watercolor palette.
+
+Legacy unused files (`backgrounds/woods.webp` and `parallax/*`) were removed on November 28, 2026. The project uses AI-generated artwork under the applicable tool output terms; no exclusive copyright is asserted.
+
+All scene audio and raster/shader effects are original procedural work produced in `src/audio.js` and `src/world.js`. They use synthesized noise, tones, canvas artwork, and local original panoramas. There are no sampled recordings or external asset requests.
+
+The supplied `references/reference.mp4`, `references/reference_2.mp4`, and extracted frames are internal visual evaluation material. Keep them outside any release package. The game loads only the original project artwork.
+
+Three.js is an MIT-licensed runtime dependency delivered from its pinned CDN URL.

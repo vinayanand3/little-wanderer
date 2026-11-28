@@ -1,0 +1,357 @@
+import * as THREE from "three";
+
+const poses = {
+    traveler: {
+        idle: [1.32, 0.50],
+        walk: [1.32, 0.43],
+        hop: [1.29, 0.44],
+        gait: [1.32, 0.44],
+        sit: [0.90, 0.40],
+        pet: [0.93, 0.40],
+    },
+    dog: {
+        idle: [0.54, 0.50],
+        walk: [0.53, 0.50],
+        gait: [0.53, 0.50],
+        sit: [0.54, 0.53],
+        sniff: [0.47, 0.50],
+    },
+};
+
+const optionalPoses = new Set(["traveler/hop"]);
+
+const actorVertexShader = `
+    varying vec2 local;
+    void main() {
+        local = position.xy;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+`;
+
+const DEFAULT_RIM_COLOR = 0xffffff;
+const DEFAULT_WARM_COLOR = 0xffb45c;
+
+const actorFragmentShader = `
+    uniform sampler2D sourcePose;
+    uniform sampler2D targetPose;
+    uniform vec3 sourceShape;
+    uniform vec3 targetShape;
+    uniform float sourceSheet;
+    uniform float targetSheet;
+    uniform vec3 tint;
+    uniform float blend;
+    uniform float gait;
+    uniform float rhythm;
+    uniform float breathing;
+    uniform float wag;
+    uniform vec3 rimColor;
+    uniform float rimStrength;
+    uniform float rimDirX;
+    uniform vec3 warmColor;
+    uniform float warmGlow;
+    uniform float warmDirX;
+    varying vec2 local;
+
+    vec4 paintAt(sampler2D tex, vec3 shape, float sheet, vec2 worldOffset) {
+        vec2 point = local + worldOffset;
+        float height = point.y / shape.y;
+        float torso = smoothstep(0.12, 0.88, height);
+        float sway = cos(gait * 6.2831853) * rhythm * sheet;
+        point.x -= torso * (breathing * 0.17 + sway * 0.013);
+        point.y -= torso * (breathing + abs(sway) * 0.013);
+        float back = smoothstep(0.04, 0.30, -point.x);
+        float tail = back * smoothstep(0.11, 0.58, height);
+        point.x -= wag * tail;
+        point.y -= wag * tail * 0.72;
+        vec2 sampleUv = vec2(point.x / shape.x + shape.z, point.y / shape.y);
+
+        // Keep texture2D outside divergent branches so mipmap derivatives never spike
+        // along the UV rectangle boundary, and fade cleanly inside the sprite margin.
+        float inside =
+            smoothstep(0.001, 0.004, sampleUv.x) *
+            smoothstep(0.001, 0.004, 1.0 - sampleUv.x) *
+            smoothstep(0.001, 0.004, sampleUv.y) *
+            smoothstep(0.001, 0.004, 1.0 - sampleUv.y);
+        vec2 clampedUv = clamp(sampleUv, vec2(0.002), vec2(0.998));
+        vec2 finalUv = clampedUv;
+        if (sheet > 0.5) {
+            float frame = min(15.0, floor(gait * 16.0));
+            vec2 cell = vec2(mod(frame, 4.0), 3.0 - floor(frame / 4.0));
+            finalUv = (cell + clampedUv) * 0.25;
+        }
+        return texture2D(tex, finalUv) * inside;
+    }
+
+    void main() {
+        vec4 a = paintAt(sourcePose, sourceShape, sourceSheet, vec2(0.0));
+        vec4 b = paintAt(targetPose, targetShape, targetSheet, vec2(0.0));
+        float opacity = mix(a.a, b.a, blend);
+        if (opacity < 0.009) discard;
+        vec3 color = mix(a.rgb * a.a, b.rgb * b.a, blend) / opacity;
+        vec3 lit = color * tint;
+
+        if (rimStrength > 0.001) {
+            vec2 rimStep = vec2(rimDirX * 0.026, 0.022) * targetShape.y;
+            float rimNeighbor = mix(
+                paintAt(sourcePose, sourceShape, sourceSheet, rimStep).a,
+                paintAt(targetPose, targetShape, targetSheet, rimStep).a,
+                blend
+            );
+            float rimEdge = clamp(opacity - rimNeighbor, 0.0, 1.0);
+            float verticalLift = smoothstep(0.04, 0.35, local.y / targetShape.y);
+            float rimMask = smoothstep(0.06, 0.72, rimEdge) * (0.45 + 0.55 * verticalLift);
+            lit += mix(color, vec3(1.0), 0.55) * rimColor * (rimStrength * 0.62 * rimMask);
+        }
+
+        if (warmGlow > 0.001) {
+            float normalizedX = clamp((local.x / max(0.1, targetShape.x)) * 2.0, -1.0, 1.0);
+            float facingLight = clamp(0.55 + 0.45 * normalizedX * warmDirX, 0.15, 1.0);
+            float bodyWrap = facingLight * (0.65 + 0.35 * (1.0 - smoothstep(0.35, 0.98, local.y / targetShape.y)));
+
+            vec2 warmStep = vec2(warmDirX * 0.028, 0.012) * targetShape.y;
+            float warmNeighbor = mix(
+                paintAt(sourcePose, sourceShape, sourceSheet, warmStep).a,
+                paintAt(targetPose, targetShape, targetSheet, warmStep).a,
+                blend
+            );
+            float warmEdge = smoothstep(0.05, 0.68, clamp(opacity - warmNeighbor, 0.0, 1.0));
+
+            lit += color * warmColor * (warmGlow * 0.52 * bodyWrap);
+            lit += mix(color, vec3(1.0), 0.42) * warmColor * (warmGlow * 0.48 * warmEdge);
+        }
+
+        gl_FragColor = vec4(lit, opacity);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+    }
+`;
+
+function createShadow(radius, depth, order) {
+    const material = new THREE.ShaderMaterial({
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+        uniforms: { opacity: { value: 0.36 } },
+        vertexShader: `
+            varying vec2 point;
+            void main() {
+                point = uv * 2.0 - 1.0;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+        `,
+        fragmentShader: `
+            uniform float opacity;
+            varying vec2 point;
+            void main() {
+                float softness = max(0.0, 1.0 - dot(point, point));
+                gl_FragColor = vec4(0.049, 0.032, 0.021, opacity * softness * softness);
+                #include <colorspace_fragment>
+            }
+        `,
+    });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(radius, depth), material);
+    mesh.renderOrder = order;
+    return mesh;
+}
+
+function selectPose(animation, mode, available) {
+    if (animation === "walk" || animation === "trot") return "gait";
+    if (animation === "hop") return available.hop ? "hop" : "walk";
+    if (animation === "wag") return "idle";
+    if (animation === "happy") return "sit";
+    if (animation === "interact" && available.pet) return "pet";
+    if (available[animation]) return animation;
+    if (mode === "rest" || mode === "waterfall") return "sit";
+    return "idle";
+}
+
+function makeActor(group, artwork, species, order) {
+    const isDog = species === "dog";
+    const idle = artwork.idle;
+    const geometry = new THREE.PlaneGeometry(3, 2);
+    geometry.translate(0, 0.93, 0);
+    const material = new THREE.ShaderMaterial({
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+        vertexShader: actorVertexShader,
+        fragmentShader: actorFragmentShader,
+        uniforms: {
+            sourcePose: { value: idle.texture },
+            targetPose: { value: idle.texture },
+            sourceShape: { value: idle.shape },
+            targetShape: { value: idle.shape },
+            sourceSheet: { value: 0 },
+            targetSheet: { value: 0 },
+            tint: { value: new THREE.Color() },
+            blend: { value: 1 },
+            gait: { value: 0 },
+            rhythm: { value: 0 },
+            breathing: { value: 0 },
+            wag: { value: 0 },
+            rimColor: { value: new THREE.Color(DEFAULT_RIM_COLOR) },
+            rimStrength: { value: 0 },
+            rimDirX: { value: -0.7 },
+            warmColor: { value: new THREE.Color(DEFAULT_WARM_COLOR) },
+            warmGlow: { value: 0 },
+            warmDirX: { value: 0 },
+        },
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.renderOrder = order;
+    const shadow = createShadow(isDog ? 0.86 : 0.70, isDog ? 0.16 : 0.18, 50);
+    group.add(shadow, mesh);
+
+    let active = "idle";
+    let lastChange = 0;
+    let strideAmplitude = 0;
+    let lastTime = 0;
+    const u = material.uniforms;
+
+    return {
+        render(state, { time, mode, reducedMotion, tint, rimColor, rimStrength, rimDirX, localLight }) {
+            const next = selectPose(state.animation, mode, artwork);
+            if (next !== active) {
+                u.sourcePose.value = u.targetPose.value;
+                u.sourceShape.value = u.targetShape.value;
+                u.sourceSheet.value = u.targetSheet.value;
+                u.targetPose.value = artwork[next].texture;
+                u.targetShape.value = artwork[next].shape;
+                u.targetSheet.value = Number(next === "gait");
+                active = next;
+                lastChange = time;
+            }
+            const dt = Math.min(0.05, Math.max(0, time - lastTime));
+            lastTime = time;
+            const walking = state.animation === "walk" || state.animation === "trot";
+            // Stance travels four times the atlas reach over a complete cycle.
+            const stride = isDog ? 4 * 48 * 0.53 / 283 : 4 * 62 * 1.32 / 505;
+            strideAmplitude = THREE.MathUtils.damp(strideAmplitude, walking ? 1 : 0, 18, dt);
+            u.blend.value = reducedMotion ? 1 : THREE.MathUtils.smoothstep(time - lastChange, 0, 0.13);
+            u.gait.value = ((state.distance || 0) % stride) / stride;
+            u.rhythm.value = strideAmplitude * (reducedMotion ? 0.42 : 1);
+            u.breathing.value = reducedMotion ? 0 : Math.sin(time * 2.25 + order) * 0.008;
+            const wagging = state.animation === "wag" || state.animation === "happy";
+            u.wag.value = isDog && !reducedMotion && !walking
+                ? Math.sin(time * (wagging ? 13 : 6)) * (wagging ? 0.10 : 0.027)
+                : 0;
+            if (tint !== undefined && tint !== null) u.tint.value.set(tint);
+
+            const facingSign = state.facing < 0 ? -1 : 1;
+            if (rimColor !== undefined && rimColor !== null) u.rimColor.value.set(rimColor);
+            else u.rimColor.value.setHex(DEFAULT_RIM_COLOR);
+            u.rimStrength.value = THREE.MathUtils.clamp(Number(rimStrength) || 0, 0, 1);
+            u.rimDirX.value = THREE.MathUtils.clamp(rimDirX ?? -0.7, -1, 1) * facingSign;
+
+            if (localLight?.color !== undefined && localLight.color !== null) {
+                u.warmColor.value.set(localLight.color);
+            } else {
+                u.warmColor.value.setHex(DEFAULT_WARM_COLOR);
+            }
+            u.warmGlow.value = THREE.MathUtils.clamp(Number(localLight?.intensity) || 0, 0, 1.5);
+            u.warmDirX.value = THREE.MathUtils.clamp(localLight?.dirX ?? 0, -1, 1) * facingSign;
+
+            mesh.position.set(state.x, state.y, 0);
+            mesh.scale.x = facingSign;
+            const lift = Math.max(0, state.y - (state.groundY ?? 0));
+            shadow.position.set(state.x, state.y - lift + 0.013, 0);
+            shadow.scale.setScalar(1 + lift * 0.28);
+            shadow.material.uniforms.opacity.value = 0.40 / (1 + lift * 2.8);
+        },
+        dispose() {
+            geometry.dispose();
+            material.dispose();
+            shadow.geometry.dispose();
+            shadow.material.dispose();
+            mesh.removeFromParent();
+            shadow.removeFromParent();
+        },
+    };
+}
+
+async function loadArtwork() {
+    const loader = new THREE.TextureLoader();
+    const artwork = { traveler: {}, dog: {} };
+    const textures = [];
+    const operations = Object.entries(poses).flatMap(([species, clips]) =>
+        Object.entries(clips).map(async ([name, [height, anchor]]) => {
+            const key = `${species}/${name}`;
+            const path = `../assets/characters/${key}.webp`;
+            const url = new URL(path, import.meta.url).href;
+            let texture;
+            try {
+                texture = await loader.loadAsync(url);
+            } catch (error) {
+                if (optionalPoses.has(key)) return;
+                throw new Error(`Could not load character art: ${path.slice(3)}`, { cause: error });
+            }
+            textures.push(texture);
+            texture.colorSpace = THREE.SRGBColorSpace;
+            texture.wrapS = THREE.ClampToEdgeWrapping;
+            texture.wrapT = THREE.ClampToEdgeWrapping;
+            texture.generateMipmaps = false;
+            texture.minFilter = THREE.LinearFilter;
+            texture.magFilter = THREE.LinearFilter;
+            const width = height * texture.image.width / texture.image.height;
+            artwork[species][name] = {
+                texture,
+                shape: new THREE.Vector3(width, height, anchor),
+            };
+        }),
+    );
+    const results = await Promise.allSettled(operations);
+    const failed = results.find((result) => result.status === "rejected");
+    if (failed) {
+        for (const texture of textures) texture.dispose();
+        throw failed.reason;
+    }
+    return { artwork, textures };
+}
+
+export async function createActors(scene) {
+    const { artwork, textures } = await loadArtwork();
+    const group = new THREE.Group();
+    group.name = "Traveler and dog";
+    scene.add(group);
+    let travelerActor;
+    let dogActor;
+    let disposed = false;
+    const dispose = () => {
+        if (disposed) return;
+        disposed = true;
+        travelerActor?.dispose();
+        dogActor?.dispose();
+        for (const texture of textures) texture.dispose();
+        textures.length = 0;
+        group.clear();
+        group.removeFromParent();
+    };
+    try {
+        travelerActor = makeActor(group, artwork.traveler, "traveler", 51);
+        dogActor = makeActor(group, artwork.dog, "dog", 52);
+    } catch (error) {
+        dispose();
+        throw error;
+    }
+    return {
+        render({
+            traveler,
+            dog,
+            time,
+            mode,
+            reducedMotion,
+            tint,
+            rimColor,
+            rimStrength,
+            rimDirX,
+            travelerLight,
+            dogLight,
+        }) {
+            if (disposed || !traveler || !dog) return;
+            const shared = { time, mode, reducedMotion, tint, rimColor, rimStrength, rimDirX };
+            travelerActor.render(traveler, { ...shared, localLight: travelerLight });
+            dogActor.render(dog, { ...shared, localLight: dogLight });
+        },
+        dispose,
+    };
+}
