@@ -328,6 +328,8 @@ const windSwayVertex = `
   uniform float swayFreq;
   uniform float swayPhase;
   uniform float swayAnchor;
+  uniform vec2 pushers;
+  uniform float pushStrength;
   varying vec2 vUv;
   void main() {
     vUv = uv;
@@ -338,6 +340,12 @@ const windSwayVertex = `
     float wave = sin(elapsed * swayFreq + swayPhase) * 0.65
                + sin(elapsed * swayFreq * 1.65 + swayPhase * 1.8) * 0.35;
     pos.x += bend * swayAmp * wave * swayActive;
+    // Foliage leans gently aside where the traveler and dog are walking.
+    float worldX = (modelMatrix * vec4(position, 1.0)).x;
+    float dt = worldX - pushers.x;
+    float dd = worldX - pushers.y;
+    float lean = dt * exp(-dt * dt * 0.9) + 0.6 * dd * exp(-dd * dd * 1.6);
+    pos.x += bend * lean * pushStrength * swayActive / max(abs(modelMatrix[0][0]), 0.05);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
   }
 `;
@@ -1542,6 +1550,8 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
         swayFreq: { value: freq * 0.72 },
         swayPhase: { value: phase },
         swayAnchor: { value: anchor },
+        pushers: { value: new THREE.Vector2(-99, -99) },
+        pushStrength: { value: group === groups.foreground || group === groups.near ? 0.5 : 0 },
         blurSoftness: { value: group === groups.near ? 1.0 : 0.45 },
       },
       vertexShader: windSwayVertex,
@@ -2138,7 +2148,7 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
     }
   }
 
-  function animate(time, reducedMotion, grade, sunsetWeight, starlightWeight, activity, travelerX, dt) {
+  function animate(time, reducedMotion, grade, sunsetWeight, starlightWeight, activity, travelerX, dt, dogX = -99) {
     const elapsedVal = reducedMotion ? 0 : time;
 
     // 1. Drifting sky clouds
@@ -2170,6 +2180,7 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
     // 3. Foreground wind-sway foliage
     for (const mat of swayMaterials) {
       mat.uniforms.elapsed.value = elapsedVal;
+      mat.uniforms.pushers.value.set(travelerX ?? -99, dogX);
       mat.uniforms.tint.value.copy(grade);
       if (mat.userData.framing) mat.uniforms.tint.value.multiplyScalar(0.7);
     }
@@ -2515,6 +2526,82 @@ function createMomentEffects(groups, quad, sharedTextures, trackResource) {
 }
 
 // --- Grounded Hop & Landing Dust Puffs (6-puff bounded pool, zero per-frame allocations) ---
+
+// --- Shore ripples: rings spread across the water when the traveler stands still beside it ---
+function createShoreRipples(groups, quad, sharedTextures, trackResource) {
+  const rings = Array.from({ length: 3 }, () => {
+    const material = trackResource(new THREE.MeshBasicMaterial({
+      map: sharedTextures.rippleRing,
+      color: 0xe9f6f2,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthTest: false,
+      depthWrite: false,
+    }));
+    const mesh = new THREE.Mesh(quad, material);
+    mesh.renderOrder = 15;
+    mesh.visible = false;
+    groups.gameplay.add(mesh);
+    return { mesh, material, age: Infinity, x: 0 };
+  });
+  const ringColor = new THREE.Color();
+  const nightRing = new THREE.Color(0xb8c8ff);
+  const rng = seededRandom(4242);
+  const RING_SECONDS = 4.2;
+  const SPAWN_SECONDS = 2.4;
+  let waterY = null;
+  let stillFor = 0;
+  let sinceSpawn = 0;
+  let lastX = null;
+  let next = 0;
+
+  function configure(sceneDef) {
+    const band = sceneDef?.atmosphere?.reflections ? sceneDef.effects?.waterBand : null;
+    waterY = band
+      ? uvToWorld(0.5, band.maxY - (band.maxY - band.minY) * 0.62, sceneDef.plateWidth ?? 28.8, sceneDef.pathPosition ?? 0.19).y
+      : null;
+    for (const ring of rings) {
+      ring.age = Infinity;
+      ring.mesh.visible = false;
+    }
+    stillFor = 0;
+    lastX = null;
+  }
+
+  function animate({ traveler, dt, reducedMotion, grade, starlightWeight = 0 }) {
+    if (waterY === null || reducedMotion) {
+      for (const ring of rings) ring.mesh.visible = false;
+      return;
+    }
+    const moved = lastX === null ? 0 : Math.abs(traveler.x - lastX);
+    lastX = traveler.x;
+    stillFor = moved > 0.002 ? 0 : stillFor + dt;
+    sinceSpawn += dt;
+    if (stillFor > 1.2 && sinceSpawn > SPAWN_SECONDS) {
+      const ring = rings[next];
+      next = (next + 1) % rings.length;
+      ring.age = 0;
+      ring.x = traveler.x + (rng() - 0.5) * 0.5;
+      sinceSpawn = 0;
+    }
+    ringColor.copy(grade).lerp(nightRing, starlightWeight * 0.5);
+    for (const ring of rings) {
+      ring.age += dt;
+      const t = ring.age / RING_SECONDS;
+      ring.mesh.visible = t < 1;
+      if (!ring.mesh.visible) continue;
+      const ease = 1 - (1 - t) * (1 - t);
+      const width = 0.35 + ease * 1.9;
+      ring.mesh.position.set(ring.x, waterY, 0);
+      ring.mesh.scale.set(width, width * 0.22, 1);
+      ring.material.opacity = 0.42 * Math.sin(Math.PI * Math.min(1, t * 1.15)) * (1 - t);
+      ring.material.color.copy(ringColor);
+    }
+  }
+
+  return { configure, animate };
+}
 
 function createDustPuffs(groups, quad, sharedTextures, trackResource) {
   const puffs = Array.from({ length: 6 }, () => {
@@ -2882,6 +2969,7 @@ export async function createWorld(canvas, initialScene) {
     diorama = createLivingDiorama(groups, quad, sharedTextures, trackResource);
     const momentEffects = createMomentEffects(groups, quad, sharedTextures, trackResource);
     const dustPuffs = createDustPuffs(groups, quad, sharedTextures, trackResource);
+    const shoreRipples = createShoreRipples(groups, quad, sharedTextures, trackResource);
     const postPipeline = createPostPipeline(renderer, trackResource);
 
     // Pre-allocated dynamic actor lighting objects (zero per-frame allocations)
@@ -3033,6 +3121,7 @@ export async function createWorld(canvas, initialScene) {
       momentEffects.syncTextures();
       momentEffects.reset();
       dustPuffs.setSceneTint(sceneDef.id);
+      shoreRipples.configure(sceneDef);
     }
 
     const SCENE_EFFECT_ASSETS = {
@@ -3217,7 +3306,8 @@ export async function createWorld(canvas, initialScene) {
       const starlightW = uniforms.starlightWeight.value;
 
       effects.animate(time, reducedMotion, activity, interval, grade, sunsetW, starlightW);
-      diorama.animate(time, reducedMotion, grade, sunsetW, starlightW, activity, traveler.x, interval);
+      diorama.animate(time, reducedMotion, grade, sunsetW, starlightW, activity, traveler.x, interval, dog.x);
+      shoreRipples.animate({ traveler, dt: interval, reducedMotion, grade, starlightWeight: starlightW });
       momentEffects.animate({ activity, activityTime, traveler, time, reducedMotion, grade });
       dustPuffs.animate({ traveler, dt: interval, reducedMotion, grade });
 
