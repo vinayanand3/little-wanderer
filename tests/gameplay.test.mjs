@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  WALK_SPEED,
+  SLOW_WALK_SPEED,
   ALL_MEMORIES,
   BOUNDS,
   LANDMARKS,
@@ -141,15 +143,15 @@ test('movement accelerates, decelerates, supports slow walk, and caps delta', ()
   const normal = createGame({ x: 0 });
   const slow = createGame({ x: 0 });
   press(normal, { direction: 1 });
-  assert.ok(normal.traveler.vx > 0 && normal.traveler.vx < 1.6);
+  assert.ok(normal.traveler.vx > 0 && normal.traveler.vx < WALK_SPEED);
   progress(normal, 1, { direction: 1 });
   progress(slow, 1, { direction: 1, slow: true });
-  assert.equal(normal.traveler.vx, 1.6);
-  assert.equal(slow.traveler.vx, 0.8);
+  assert.equal(normal.traveler.vx, WALK_SPEED);
+  assert.equal(slow.traveler.vx, SLOW_WALK_SPEED);
   assert.ok(normal.traveler.x > slow.traveler.x);
   const previousX = normal.traveler.x;
   updateGame(normal, { direction: 1 }, 12);
-  assert.ok(Math.abs(normal.traveler.x - previousX - 0.08) < 1e-12);
+  assert.ok(Math.abs(normal.traveler.x - previousX - WALK_SPEED * 0.05) < 1e-12);
   progress(normal, 0.5);
   assert.equal(normal.traveler.vx, 0);
   assert.equal(normal.traveler.animation, 'idle');
@@ -214,7 +216,7 @@ test('the dog sits and wags after petting, then rejoins the walk', () => {
   assert.ok(Math.abs(state.dog.x - state.traveler.x) < 0.72);
 
   const start = state.traveler.x;
-  progress(state, 0.5, { direction: 1 });
+  progress(state, 0.8, { direction: 1 });
   assert.equal(state.petResponse, 0);
   assert.ok(state.traveler.x > start);
   assert.equal(state.dog.animation, 'walk');
@@ -289,7 +291,7 @@ test('waterfall and ordinary rest support indefinite sitting and movement resume
 
 test('scenic mode holds the camera, then restores damped follow', () => {
   const state = createGame({ x: 0 });
-  progress(state, 1, { direction: 1 });
+  progress(state, 0.5, { direction: 1 });
   const hold = state.cameraX;
   press(state, { scenicPressed: true });
   progress(state, 4);

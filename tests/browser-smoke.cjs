@@ -68,7 +68,8 @@ async function check() {
       const distance = Math.abs((await state()).traveler.x - edge);
       await page.keyboard.down(code);
       try {
-        await step(Math.max(0, distance / 1.6 * 1000 - 200));
+        // Walking pace from src/gameplay.mjs (WALK_SPEED).
+        await step(Math.max(0, distance / 1.1 * 1000 - 200));
         for (let i = 0; i < 16 && (await state()).traveler.x !== edge; i++) await step(50);
         assert.equal((await state()).traveler.x, edge);
       } finally {

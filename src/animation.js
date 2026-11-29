@@ -264,8 +264,9 @@ function makeActor(group, artwork, species, order) {
             const dt = Math.min(0.05, Math.max(0, time - lastTime));
             lastTime = time;
             const walking = state.animation === "walk" || state.animation === "trot";
-            // Ground covered in one full walk cycle, measured from the planted feet in the sheets.
-            const stride = isDog ? 0.416 : 0.638;
+            // Ground covered in one full walk cycle. A little longer than the drawn step, so the
+            // legs move at an unhurried pace (about two and a half steps a second for her).
+            const stride = isDog ? 0.55 : 0.85;
             strideAmplitude = THREE.MathUtils.damp(strideAmplitude, walking ? 1 : 0, 18, dt);
             u.blend.value = reducedMotion ? 1 : THREE.MathUtils.smoothstep(time - lastChange, 0, 0.24);
             const gaitPhase = ((state.distance || 0) % stride) / stride;
@@ -281,7 +282,7 @@ function makeActor(group, artwork, species, order) {
             const previousVx = smoothVx;
             smoothVx = THREE.MathUtils.damp(smoothVx, rawVx * facingNow, 12, dt);
             const accel = dt > 0 ? (smoothVx - previousVx) / dt : 0;
-            const pace = THREE.MathUtils.clamp(Math.abs(smoothVx) / (isDog ? 2.2 : 1.6), 0, 1.2);
+            const pace = THREE.MathUtils.clamp(Math.abs(smoothVx) / (isDog ? 1.6 : 1.1), 0, 1.2);
             const height = isDog ? 0.53 : 1.32;
 
             if (reducedMotion || dt <= 0) {
