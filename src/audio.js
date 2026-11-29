@@ -22,6 +22,42 @@ function resolveAudioConfig(sceneOrId) {
   return { ...DEFAULT_AUDIO, ...(scene?.audio || {}) };
 }
 
+// iPhones route Web Audio through the ringer channel, so the silent switch mutes it.
+// Asking for a playback session (and, on older Safari, keeping a silent media element
+// playing) moves the game's sound to the media channel, like music or video.
+function preferPlaybackSession() {
+  try {
+    if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback';
+  } catch { /* not supported */ }
+}
+
+let silentKeeper;
+function startSilentKeeper() {
+  if (silentKeeper) {
+    if (silentKeeper.paused) silentKeeper.play().catch(() => {});
+    return;
+  }
+  if (typeof Audio === 'undefined') return;
+  try {
+    // One second of 8 kHz mono silence as a WAV file, built in memory.
+    const samples = 8000;
+    const bytes = new Uint8Array(44 + samples);
+    const view = new DataView(bytes.buffer);
+    const text = (offset, value) => { for (let i = 0; i < value.length; i++) bytes[offset + i] = value.charCodeAt(i); };
+    text(0, 'RIFF'); view.setUint32(4, 36 + samples, true); text(8, 'WAVE');
+    text(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, 8000, true); view.setUint32(28, 8000, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true);
+    text(36, 'data'); view.setUint32(40, samples, true);
+    bytes.fill(128, 44);
+    silentKeeper = new Audio(URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' })));
+    silentKeeper.loop = true;
+    silentKeeper.setAttribute('playsinline', '');
+    silentKeeper.play().catch(() => { silentKeeper = undefined; });
+  } catch {
+    silentKeeper = undefined;
+  }
+}
+
 export function createAudio(initialScene) {
   let context, channels, master, windFilter, windGain, waterFilter, waterGain, birds, notes;
   let nextBird = 0;
@@ -107,7 +143,10 @@ export function createAudio(initialScene) {
   }
 
   return {
+    // Call from inside a tap or key press: phones only allow sound to start during one.
     async unlock() {
+      preferPlaybackSession();
+      startSilentKeeper();
       if (!context) {
         const AudioContext = window.AudioContext || window.webkitAudioContext;
         if (!AudioContext) return false;
@@ -133,7 +172,9 @@ export function createAudio(initialScene) {
           return false;
         }
       }
-      try { await context.resume(); } catch { return false; }
+      if (context.state !== 'running') {
+        try { await context.resume(); } catch { return false; }
+      }
       applySceneParameters(0.25);
       sync();
       return true;
@@ -149,8 +190,15 @@ export function createAudio(initialScene) {
         notes = now + 1.4;
       }
     },
+    get running() { return context?.state === 'running'; },
     settings(value) { settings = value; sync(); },
-    active(value) { enabled = value; sync(); },
+    active(value) {
+      enabled = value;
+      // Let the silent keeper rest while the game is paused or hidden, so it never lingers in the phone's media controls.
+      if (!value && silentKeeper && !silentKeeper.paused) silentKeeper.pause();
+      else if (value && silentKeeper?.paused && context) silentKeeper.play().catch(() => {});
+      sync();
+    },
     update(position, activity) {
       if (!enabled || context?.state !== 'running') return;
       const now = context.currentTime;
@@ -181,7 +229,12 @@ export function createAudio(initialScene) {
       }
       if (now > notes) {
         const chord = Array.isArray(sceneAudio.chord) && sceneAudio.chord.length ? sceneAudio.chord : DEFAULT_AUDIO.chord;
-        chord.forEach((f, i) => tone(f, now + i * 0.8 + 0.03, 5.4, sceneAudio.chordLevel, channels.music));
+        chord.forEach((f, i) => {
+          const start = now + i * 0.8 + 0.03;
+          tone(f, start, 5.4, sceneAudio.chordLevel, channels.music);
+          // A soft octave above, so the chord still carries on small phone speakers that drop low notes.
+          tone(f * 2, start + 0.02, 4.8, sceneAudio.chordLevel * 0.55, channels.music);
+        });
         notes = now + sceneAudio.chordInterval;
       }
     },
@@ -197,6 +250,7 @@ export function createAudio(initialScene) {
       sources.length = 0;
       context?.close().catch(() => {});
       context = null;
+      silentKeeper?.pause();
     },
   };
 }

@@ -387,6 +387,8 @@ function openPanel(name) {
 
 async function start(continuing) {
   if (switchingScene) return;
+  // Start sound while still inside the tap; after an await, phones treat it as unprompted.
+  void audio.unlock();
   const previousLocation = game.location;
   if (!continuing) game = createGame();
   if (game.location !== previousLocation) {
@@ -396,7 +398,6 @@ async function start(continuing) {
   game.cameraX = titleCameraX();
   started = true;
   wakeHud();
-  void audio.unlock();
   syncSceneLabels();
   syncAudio();
   syncUI();
@@ -582,6 +583,10 @@ for (const name of settingsFields) {
   });
 }
 listen(byId('start'), 'click', () => void start(false));
+// Phones can pause sound (a call, the lock screen, switching apps). The next touch or key brings it back.
+for (const type of ['pointerdown', 'touchend', 'keydown']) {
+  document.addEventListener(type, () => { if (started && !audio.running) void audio.unlock(); }, { passive: true, capture: true, signal: lifetime.signal });
+}
 listen(byId('continue'), 'click', () => void start(true));
 listen(byId('close-panel'), 'click', () => dialog.close());
 listen(byId('resume'), 'click', () => dialog.close());
