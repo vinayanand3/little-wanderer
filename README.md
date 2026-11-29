@@ -9,10 +9,10 @@ A quiet, desktop-browser exploration game designed for relaxation. Wander with y
 All five worlds are freely visitable from **Pause (`Esc`) → Visit Another Location**:
 
 - **Whispering Woods** — Golden autumn forest, cottage, river, and waterfall (pet your dog, watch butterflies, help a fledgling bird, collect an autumn leaf, sit by the waterfall).
-- **Water City** — Pastel Venetian-inspired canals, bridges, and gondolas (watch gondolas, feed canal birds, listen to a street musician, pet your dog).
-- **Starfall Dunes** — Indigo night desert, glowing lanterns, and starry sky (walk beside the lantern caravan, observe constellations, rest by the campfire, pet your dog).
-- **Bamboo Sanctuary** — Jade bamboo grove, filtered light, and gentle stream (observe koi, listen to wind in the bamboo, sit by the stream, pet your dog).
-- **Sunset Village** — Cherry blossoms, warm wooden houses, and distant pagoda (light a paper lantern, observe falling blossoms, sit under the blossom tree, pet your dog).
+- **Water City** — Pastel Venetian-inspired canals at early evening, with lamplit windows, gondolas and a pair of ducks (watch gondolas, feed canal birds, listen to a street musician, pet your dog).
+- **Starfall Dunes** — Indigo night desert, a palm oasis where a fennec fox drinks, glowing lanterns, and starry sky (walk beside the lantern caravan, observe constellations, rest by the campfire, pet your dog).
+- **Bamboo Sanctuary** — Jade bamboo grove, filtered light, and gentle stream where a crane fishes (observe koi, listen to wind in the bamboo, sit by the stream, pet your dog).
+- **Sunset Village** — Cherry blossoms, warm wooden houses with a dozing cat, and distant pagoda (light a paper lantern, observe falling blossoms, sit under the blossom tree, pet your dog).
 
 ## Play locally
 

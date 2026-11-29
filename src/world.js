@@ -20,6 +20,7 @@ const DEFAULT_TONES = {
 };
 
 const MAX_GLOW_SPOTS = 4;
+const MAX_WINDOWS = 16;
 const normalCameraHeight = 9;
 const scenicWidening = 0.35;
 // Rest Mode slowly settles the frame a little tighter, like sinking into a seat.
@@ -69,6 +70,8 @@ const plateFragment = `
   uniform vec4 atmosphere;
   uniform vec4 tone;
   uniform float framing;
+  uniform vec4 windowRects[${MAX_WINDOWS}];
+  uniform float windowCount;
   varying vec2 sceneryPosition;
 
   float band(float v, float a, float b, float softness) {
@@ -110,6 +113,25 @@ const plateFragment = `
       ? 0.72 + 0.28 * sin(timeVal * (1.1 + fract(h * 19.7) * 2.0) + h * 62.8318)
       : 0.88;
     return (core + halo) * twinkle * smoothstep(threshold, 1.0, h);
+  }
+
+  // Painted window glass inside the listed rectangles: x is the glass, y a soft spill on the wall.
+  vec2 windowGlass(vec2 p, vec3 base) {
+    float glass = 0.0;
+    float spill = 0.0;
+    float baseLum = dot(base, vec3(0.299, 0.587, 0.114));
+    float darkGlass = smoothstep(0.60, 0.36, baseLum);
+    for (int i = 0; i < ${MAX_WINDOWS}; i++) {
+      if (float(i) < windowCount) {
+        vec4 r = windowRects[i];
+        vec2 d = abs(p - r.xy) / max(r.zw, vec2(0.001));
+        float inside = (1.0 - smoothstep(0.80, 1.0, d.x)) * (1.0 - smoothstep(0.84, 1.0, d.y));
+        float power = 0.62 + 0.38 * hash21(vec2(float(i) * 3.1, 7.7));
+        glass = max(glass, inside * darkGlass * power);
+        spill += exp(-dot(d, d) * 0.55) * power;
+      }
+    }
+    return vec2(glass, min(spill, 1.0));
   }
 
   void main() {
@@ -204,6 +226,20 @@ const plateFragment = `
     lit = mix(vec3(toneLum), lit, tone.y);
     lit = max((lit - vec3(0.42)) * tone.x + vec3(0.42), vec3(0.0));
 
+    // Dusk repaint: a peach-to-lavender sky, sunlit faces warmed and shaded faces cooled,
+    // and water that takes the colours of the evening sky.
+    if (tone.w > 0.0) {
+      float duskLum = dot(lit, vec3(0.299, 0.587, 0.114));
+      vec3 duskSky = mix(vec3(1.0, 0.70, 0.46), vec3(0.96, 0.60, 0.62), smoothstep(0.52, 0.74, st.y));
+      duskSky = mix(duskSky, vec3(0.52, 0.52, 0.78), smoothstep(0.74, 0.99, st.y));
+      float skyK = clamp(skyOpen * 1.2, 0.0, 1.0);
+      lit = mix(lit, duskSky * (0.52 + 0.50 * duskLum), skyK * tone.w);
+      float faceLit = smoothstep(0.40, 0.84, duskLum);
+      vec3 duskShade = mix(vec3(0.64, 0.60, 0.80), vec3(1.0, 0.80, 0.64), faceLit);
+      lit = mix(lit, lit * duskShade, (1.0 - skyK) * tone.w);
+      lit = mix(lit, lit * vec3(1.04, 0.80, 0.88) + vec3(0.04, 0.015, 0.05), waterMask * tone.w * 0.65);
+    }
+
     // Slow cloud shade drifting over the land on clear days.
     if (atmosphere.w > 0.5 && elapsed > 0.0) {
       vec2 shadeUv = vec2(st.x * 7.0 - elapsed * 0.035, st.y * 2.4 + elapsed * 0.004);
@@ -284,6 +320,24 @@ const plateFragment = `
       }
 
       lit = mix(lit, nocturnal, starlightWeight);
+    }
+
+    // Lamplit windows, and their warm reflections broken up by the canal ripples.
+    if (windowCount > 0.5) {
+      float lampsOn = clamp(tone.w * 0.85 + sunsetWeight * 0.25 + starlightWeight * 0.95, 0.0, 1.0);
+      vec3 lamp = vec3(1.0, 0.70, 0.36);
+      vec2 win = windowGlass(st, baseColor);
+      float winLum = dot(baseColor, vec3(0.299, 0.587, 0.114));
+      lit = mix(lit, lamp * (0.62 + 0.55 * winLum), win.x * lampsOn);
+      lit += lamp * win.y * 0.05 * lampsOn * (1.0 - skyOpen);
+      if (waterMask > 0.01) {
+        float below = max(waterBand.y - st.y, 0.0);
+        float wobble = elapsed > 0.0 ? sin(st.y * 300.0 + elapsed * 1.2) * 0.0022 : 0.0;
+        vec2 mirrorSt = reflected(vec2(st.x + wobble, waterBand.y + below * 1.2 + 0.006));
+        vec2 winR = windowGlass(mirrorSt, texture2D(painting, mirrorSt).rgb);
+        float breakUp = elapsed > 0.0 ? 0.6 + 0.4 * sin(st.y * 520.0 + elapsed * 1.6) : 0.8;
+        lit += lamp * (winR.x * 0.42 + winR.y * 0.06) * waterMask * lampsOn * breakUp;
+      }
     }
 
     // Soft warm golden window / lantern glow spots + vertical water reflections beneath them.
@@ -554,6 +608,387 @@ function drawDeer(ctx, width, height, headDown) {
   ctx.ellipse(-4, -12, 4, 9, 0.1, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+  ctx.restore();
+}
+
+// --- Code-drawn wildlife and oasis pieces (no image assets; drawn on canvas at load) ---
+
+function ellipse(ctx, x, y, rx, ry, rot = 0) {
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// A date palm for the desert oasis, painted in moonlit night tones. Trunk base at the bottom centre.
+function drawPalm(ctx, width, height, lean = 1) {
+  ctx.save();
+  ctx.scale(width / 256, height / 384);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const top = [128 + 34 * lean, 104];
+  const ctrl = [128 + 4 * lean, 250];
+  const at = (t) => [
+    (1 - t) * (1 - t) * 128 + 2 * (1 - t) * t * ctrl[0] + t * t * top[0],
+    (1 - t) * (1 - t) * 382 + 2 * (1 - t) * t * ctrl[1] + t * t * top[1],
+  ];
+  // Trunk: one tapering curve with a moonlit edge and soft ring marks.
+  ctx.fillStyle = '#2c3150';
+  ctx.beginPath();
+  for (let i = 0; i <= 24; i++) {
+    const [x, y] = at(i / 24);
+    const r = 10 - (i / 24) * 4.5;
+    if (i === 0) ctx.moveTo(x - r, y); else ctx.lineTo(x - r, y);
+  }
+  for (let i = 24; i >= 0; i--) {
+    const [x, y] = at(i / 24);
+    ctx.lineTo(x + 10 - (i / 24) * 4.5, y);
+  }
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(150, 168, 222, 0.28)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  for (let i = 0; i <= 24; i++) {
+    const [x, y] = at(i / 24);
+    const r = 10 - (i / 24) * 4.5;
+    if (i === 0) ctx.moveTo(x + r * 0.55, y); else ctx.lineTo(x + r * 0.55, y);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(20, 22, 40, 0.45)';
+  ctx.lineWidth = 1.6;
+  for (let i = 1; i < 22; i++) {
+    const [x, y] = at(i / 22);
+    const r = 10 - (i / 22) * 4.5;
+    ctx.beginPath();
+    ctx.moveTo(x - r, y + 2);
+    ctx.quadraticCurveTo(x, y - 3, x + r, y + 2);
+    ctx.stroke();
+  }
+  // Fronds: long arching blades, each a feathered row of leaflets drooping toward the tip.
+  const fronds = [
+    [-3.0, 126, 0.95], [-2.6, 132, 0.8], [-2.2, 112, 0.55], [-1.75, 86, 0.3], [-1.35, 80, 0.28],
+    [-0.95, 104, 0.45], [-0.55, 128, 0.7], [-0.15, 134, 0.9], [0.25, 116, 1.0], [-1.55, 60, 0.1],
+  ];
+  for (const [angle, len, droop] of fronds) {
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    const end = [top[0] + dx * len, top[1] + dy * len * 0.75 + droop * 78];
+    const mid = [top[0] + dx * len * 0.6, top[1] + dy * len * 0.6 - 14];
+    const pt = (t) => [
+      (1 - t) * (1 - t) * top[0] + 2 * (1 - t) * t * mid[0] + t * t * end[0],
+      (1 - t) * (1 - t) * top[1] + 2 * (1 - t) * t * mid[1] + t * t * end[1],
+    ];
+    for (let k = 2; k <= 22; k++) {
+      const t = k / 22;
+      const [x, y] = pt(t);
+      const [px, py] = pt(t - 0.04);
+      const tx = x - px;
+      const ty = y - py;
+      const tl = Math.hypot(tx, ty) || 1;
+      const nx = -ty / tl;
+      const ny = tx / tl;
+      const leaf = 30 * Math.sin(Math.PI * Math.min(1, t * 1.15)) + 6;
+      ctx.strokeStyle = k % 4 === 0 ? '#2b4656' : '#1f3442';
+      ctx.lineWidth = 3.4 - t * 1.4;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(
+          x + nx * side * leaf * 0.5 + tx / tl * leaf * 0.2, y + ny * side * leaf * 0.5 + 4,
+          x + nx * side * leaf * 0.7 + tx / tl * leaf * 0.45, y + ny * side * leaf * 0.7 + leaf * 0.45,
+        );
+        ctx.stroke();
+      }
+    }
+    ctx.strokeStyle = '#1a2a36';
+    ctx.lineWidth = 3.6;
+    ctx.beginPath();
+    ctx.moveTo(top[0], top[1]);
+    ctx.quadraticCurveTo(mid[0], mid[1], end[0], end[1]);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(160, 182, 232, 0.22)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(top[0], top[1] - 2);
+    ctx.quadraticCurveTo(mid[0], mid[1] - 2, end[0], end[1] - 2);
+    ctx.stroke();
+  }
+  // A cluster of dates under the crown.
+  ctx.fillStyle = '#5a3f3a';
+  for (let i = 0; i < 8; i++) ellipse(ctx, top[0] - 9 + (i % 4) * 5, top[1] + 12 + Math.floor(i / 4) * 6, 3.4, 3.4);
+  ctx.restore();
+}
+
+// The oasis pool: a still, dark pool holding the moon and a few stars, ringed by damp sand and reeds.
+function drawOasisPool(ctx, width, height) {
+  ctx.save();
+  ctx.scale(width / 512, height / 128);
+  const shore = ctx.createRadialGradient(256, 70, 40, 256, 70, 250);
+  shore.addColorStop(0, 'rgba(46, 54, 92, 0.85)');
+  shore.addColorStop(0.7, 'rgba(58, 66, 108, 0.55)');
+  shore.addColorStop(1, 'rgba(58, 66, 108, 0)');
+  ctx.fillStyle = shore;
+  ellipse(ctx, 256, 70, 250, 46);
+  const water = ctx.createLinearGradient(0, 40, 0, 110);
+  water.addColorStop(0, '#2c3a6c');
+  water.addColorStop(0.5, '#1d2752');
+  water.addColorStop(1, '#27346a');
+  ctx.fillStyle = water;
+  ellipse(ctx, 256, 72, 212, 30);
+  // The moon's broken reflection, and a cool rim of light along the far edge.
+  ctx.fillStyle = 'rgba(206, 220, 255, 0.5)';
+  for (let i = 0; i < 6; i++) ellipse(ctx, 330 + (i % 2) * 6, 56 + i * 5.5, 18 - i * 2.2, 1.6);
+  ctx.strokeStyle = 'rgba(176, 194, 240, 0.35)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(256, 72, 210, 29, 0, Math.PI * 1.06, Math.PI * 1.94);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(230, 236, 255, 0.75)';
+  for (const [x, y] of [[150, 64], [205, 80], [262, 60], [402, 78], [118, 82], [300, 90]]) ellipse(ctx, x, y, 1.4, 1.1);
+  // Reeds at both ends.
+  ctx.lineCap = 'round';
+  const reeds = [[58, 1], [70, -1], [80, 1], [92, 0], [432, 1], [446, -1], [458, 1], [470, 0], [420, -1]];
+  reeds.forEach(([x, lean], i) => {
+    const h = 34 + (i * 13) % 22;
+    ctx.strokeStyle = i % 2 ? '#24384a' : '#2e4656';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x, 84);
+    ctx.quadraticCurveTo(x + lean * 6, 84 - h * 0.6, x + lean * 12, 84 - h);
+    ctx.stroke();
+  });
+  ctx.restore();
+}
+
+// A fennec fox for the oasis edge, facing right. headDown drinks from the pool.
+function drawFennec(ctx, width, height, headDown) {
+  ctx.save();
+  ctx.scale(width / 192, height / 144);
+  ctx.lineCap = 'round';
+  ctx.fillStyle = 'rgba(16, 20, 40, 0.35)';
+  ellipse(ctx, 96, 134, 58, 6);
+  // Bushy tail with a dark tip, curling behind.
+  ctx.fillStyle = '#b89874';
+  ctx.beginPath();
+  ctx.moveTo(62, 100);
+  ctx.quadraticCurveTo(18, 112, 14, 128);
+  ctx.quadraticCurveTo(36, 126, 66, 112);
+  ctx.fill();
+  ctx.fillStyle = '#3b2c22';
+  ellipse(ctx, 18, 125, 8, 5, -0.4);
+  // Legs.
+  ctx.strokeStyle = '#a88a68';
+  ctx.lineWidth = 6;
+  for (const x of [74, 84, 116, 126]) {
+    ctx.beginPath();
+    ctx.moveTo(x, 104);
+    ctx.lineTo(x + 1, 132);
+    ctx.stroke();
+  }
+  const body = ctx.createLinearGradient(0, 80, 0, 116);
+  body.addColorStop(0, '#d2b48e');
+  body.addColorStop(1, '#a98a66');
+  ctx.fillStyle = body;
+  ellipse(ctx, 100, 98, 36, 17);
+  ctx.fillStyle = 'rgba(244, 232, 210, 0.45)';
+  ellipse(ctx, 104, 108, 22, 6);
+  // Head with the oversized ears.
+  const head = headDown ? [146, 118] : [140, 72];
+  ctx.strokeStyle = '#c4a47e';
+  ctx.lineWidth = 15;
+  ctx.beginPath();
+  ctx.moveTo(122, 92);
+  ctx.lineTo(head[0] - 6, head[1] + (headDown ? -4 : 6));
+  ctx.stroke();
+  ctx.save();
+  ctx.translate(head[0], head[1]);
+  ctx.rotate(headDown ? 0.7 : 0);
+  ctx.fillStyle = '#c9a982';
+  for (const [x, rot] of [[-8, -0.32], [6, 0.22]]) {
+    ctx.beginPath();
+    ctx.moveTo(x - 9, -4);
+    ctx.quadraticCurveTo(x + Math.sin(rot) * 30 - 6, -40, x + Math.sin(rot) * 32, -44);
+    ctx.quadraticCurveTo(x + 12, -20, x + 9, -3);
+    ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(236, 196, 184, 0.65)';
+  ellipse(ctx, 6 + 5, -18, 3.5, 11, 0.22);
+  ctx.fillStyle = '#d4b58e';
+  ellipse(ctx, 0, 0, 13, 10);
+  ctx.beginPath();
+  ctx.moveTo(8, -4);
+  ctx.lineTo(24, 4);
+  ctx.lineTo(8, 8);
+  ctx.fill();
+  ctx.fillStyle = '#2a1f1a';
+  ellipse(ctx, 24, 4, 2.6, 2.2);
+  ellipse(ctx, 6, -2, 2, 2.4);
+  ctx.restore();
+  ctx.restore();
+}
+
+// A red-crowned crane for the bamboo stream, facing left. headDown is fishing.
+function drawCrane(ctx, width, height, headDown) {
+  ctx.save();
+  ctx.scale(width / 160, height / 256);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#3e3a36';
+  ctx.lineWidth = 3.4;
+  ctx.beginPath();
+  ctx.moveTo(88, 150);
+  ctx.lineTo(86, 200);
+  ctx.lineTo(90, 250);
+  ctx.moveTo(98, 150);
+  ctx.lineTo(104, 198);
+  ctx.lineTo(100, 250);
+  ctx.stroke();
+  // Black secondary plumes over the tail, white body.
+  ctx.fillStyle = '#2b2a2c';
+  ctx.beginPath();
+  ctx.moveTo(112, 118);
+  ctx.quadraticCurveTo(142, 132, 140, 160);
+  ctx.quadraticCurveTo(124, 150, 108, 146);
+  ctx.fill();
+  const body = ctx.createLinearGradient(0, 104, 0, 156);
+  body.addColorStop(0, '#f6f3ec');
+  body.addColorStop(1, '#d9d6d0');
+  ctx.fillStyle = body;
+  ellipse(ctx, 96, 130, 38, 17, -0.22);
+  ctx.strokeStyle = 'rgba(150, 146, 140, 0.55)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(80, 128);
+  ctx.quadraticCurveTo(102, 140, 126, 128);
+  ctx.stroke();
+  // Neck: black, a long S curve up, or bowed down to the water.
+  ctx.strokeStyle = '#272629';
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.moveTo(72, 120);
+  const head = headDown ? [44, 196] : [52, 34];
+  if (headDown) ctx.bezierCurveTo(54, 118, 36, 150, head[0], head[1] - 10);
+  else ctx.bezierCurveTo(60, 98, 70, 62, head[0] + 2, head[1] + 10);
+  ctx.stroke();
+  ctx.save();
+  ctx.translate(head[0], head[1]);
+  ctx.rotate(headDown ? -1.25 : -0.12);
+  ctx.fillStyle = '#f1eee8';
+  ellipse(ctx, 2, -2, 9, 7);
+  ctx.fillStyle = '#c8322e';
+  ellipse(ctx, 4, -7, 5, 3);
+  ctx.fillStyle = '#2a2a2c';
+  ellipse(ctx, -3, 1, 4, 4);
+  ctx.fillStyle = '#8f8a6a';
+  ctx.beginPath();
+  ctx.moveTo(-6, -3);
+  ctx.lineTo(-28, 2);
+  ctx.lineTo(-6, 3);
+  ctx.fill();
+  ctx.restore();
+  ctx.restore();
+}
+
+// A small mallard pair unit: one duck, facing left. dabbling tips the head under, tail up.
+function drawDuck(ctx, width, height, dabbling, drake = true) {
+  ctx.save();
+  ctx.scale(width / 128, height / 80);
+  if (dabbling) {
+    ctx.translate(64, 62);
+    ctx.rotate(-0.75);
+    ctx.translate(-64, -62);
+  }
+  const body = ctx.createLinearGradient(0, 36, 0, 66);
+  body.addColorStop(0, drake ? '#b9aea0' : '#a37e58');
+  body.addColorStop(1, drake ? '#8e8478' : '#7a5c40');
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.moveTo(30, 52);
+  ctx.quadraticCurveTo(40, 34, 72, 38);
+  ctx.quadraticCurveTo(104, 38, 112, 30);
+  ctx.quadraticCurveTo(110, 52, 96, 62);
+  ctx.quadraticCurveTo(60, 70, 30, 52);
+  ctx.fill();
+  ctx.fillStyle = drake ? '#5b4636' : '#6a4c32';
+  ellipse(ctx, 74, 46, 22, 8, -0.08);
+  if (!dabbling) {
+    ctx.fillStyle = drake ? '#2f5a46' : '#8c6a48';
+    ellipse(ctx, 34, 28, 13, 12);
+    ctx.fillStyle = drake ? '#e0b848' : '#c98a3a';
+    ctx.beginPath();
+    ctx.moveTo(24, 28);
+    ctx.quadraticCurveTo(10, 30, 12, 34);
+    ctx.lineTo(25, 34);
+    ctx.fill();
+    ctx.fillStyle = '#1e1a16';
+    ellipse(ctx, 31, 25, 1.8, 1.8);
+    if (drake) {
+      ctx.fillStyle = '#f2efe6';
+      ctx.fillRect(34, 38, 10, 2.5);
+    }
+  }
+  ctx.restore();
+}
+
+// A ginger cat for the village wall, facing right. curled is asleep, otherwise sitting up.
+function drawCat(ctx, width, height, curled) {
+  ctx.save();
+  ctx.scale(width / 160, height / 128);
+  ctx.fillStyle = 'rgba(40, 24, 24, 0.28)';
+  ellipse(ctx, 80, 122, 56, 5);
+  const fur = ctx.createLinearGradient(0, 40, 0, 124);
+  fur.addColorStop(0, '#d79258');
+  fur.addColorStop(1, '#a8673a');
+  ctx.fillStyle = fur;
+  if (curled) {
+    ellipse(ctx, 80, 100, 50, 22);
+    ctx.strokeStyle = '#c07a45';
+    ctx.lineWidth = 11;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(36, 108);
+    ctx.quadraticCurveTo(70, 128, 118, 114);
+    ctx.stroke();
+    ctx.fillStyle = '#cf8a52';
+    ellipse(ctx, 116, 100, 19, 15, 0.2);
+    ctx.beginPath();
+    ctx.moveTo(108, 88);
+    ctx.lineTo(112, 74);
+    ctx.lineTo(120, 86);
+    ctx.moveTo(122, 88);
+    ctx.lineTo(132, 78);
+    ctx.lineTo(134, 92);
+    ctx.fill();
+    ctx.strokeStyle = '#5a3420';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(116, 100);
+    ctx.quadraticCurveTo(120, 103, 124, 100);
+    ctx.stroke();
+  } else {
+    ellipse(ctx, 74, 96, 32, 28);
+    ctx.strokeStyle = '#c07a45';
+    ctx.lineWidth = 9;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(48, 116);
+    ctx.quadraticCurveTo(30, 118, 34, 100);
+    ctx.stroke();
+    ctx.fillStyle = '#f3e2cc';
+    ellipse(ctx, 90, 98, 12, 16);
+    ctx.fillStyle = '#cf8a52';
+    ellipse(ctx, 92, 58, 20, 17);
+    ctx.beginPath();
+    ctx.moveTo(76, 50);
+    ctx.lineTo(78, 30);
+    ctx.lineTo(92, 44);
+    ctx.moveTo(96, 44);
+    ctx.lineTo(110, 30);
+    ctx.lineTo(110, 52);
+    ctx.fill();
+    ctx.fillStyle = '#3c2a1c';
+    ellipse(ctx, 92, 56, 2.2, 3);
+    ellipse(ctx, 104, 56, 2.2, 3);
+  }
   ctx.restore();
 }
 
@@ -1652,6 +2087,64 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
     return addSceneMesh(group, material, x, y, flipX ? -w : w, h, order);
   }
 
+  // A background animal that eases between two poses on a calm cycle: pose A (resting, grazing,
+  // dabbling) most of the time, then a slow lift into pose B to look around, and back again.
+  // `path` may move it; `reflect` adds a faint mirrored copy for animals standing in water.
+  function addPosedCritter({
+    group = groups.background, poseA, poseB, x, y, h, aspect, order = 13,
+    cycle = 16, holdA = 10, rise = 1.2, offset = 0, haze = 0xc9d8e4, hazeMix = 0.15,
+    flip = false, path = null, reflect = 0, breathe = 0.004,
+  }) {
+    const w = h * aspect;
+    const make = (map, opacity = 1) => addSceneMesh(group, new THREE.MeshBasicMaterial({
+      map, transparent: true, opacity, depthTest: false, depthWrite: false,
+    }), x, y + h * 0.5, flip ? -w : w, h, order);
+    const a = make(poseA);
+    const b = make(poseB, 0);
+    const mirrors = reflect > 0 ? [make(poseA, 0), make(poseB, 0)] : [];
+    for (const m of mirrors) {
+      m.renderOrder = order - 1;
+      m.scale.y = -h;
+    }
+    const tint = new THREE.Color();
+    const hazeColor = new THREE.Color(haze);
+    const hazed = new THREE.Color();
+    const place = { x, y, flip };
+    const lookUntil = cycle - rise;
+    updaters.push((time, reducedMotion, grade) => {
+      const phase = reducedMotion ? 0 : (time + offset) % cycle;
+      const up = phase < holdA ? 0
+        : phase < holdA + rise ? (phase - holdA) / rise
+          : phase < lookUntil ? 1
+            : 1 - (phase - lookUntil) / rise;
+      const eased = up * up * (3 - 2 * up);
+      if (path) path(time, reducedMotion, place);
+      const lift = reducedMotion ? 0 : Math.sin(time * 0.9 + offset) * breathe;
+      const sx = place.flip ? -w : w;
+      for (const mesh of [a, b]) {
+        mesh.position.set(place.x, place.y + h * (0.5 + lift), 0);
+        mesh.scale.x = sx;
+      }
+      for (const mesh of mirrors) {
+        mesh.position.set(place.x, place.y - h * 0.5, 0);
+        mesh.scale.x = sx;
+      }
+      hazed.copy(hazeColor).multiply(grade);
+      tint.copy(grade).lerp(hazed, hazeMix);
+      a.material.color.copy(tint);
+      b.material.color.copy(tint);
+      a.material.opacity = 1 - eased;
+      b.material.opacity = eased;
+      if (mirrors.length) {
+        mirrors[0].material.color.copy(tint);
+        mirrors[1].material.color.copy(tint);
+        mirrors[0].material.opacity = (1 - eased) * reflect;
+        mirrors[1].material.opacity = eased * reflect;
+      }
+    });
+    return place;
+  }
+
   function clearSceneExtras() {
     for (const { group, mesh } of sceneMeshes) group.remove(mesh);
     sceneMeshes.length = 0;
@@ -1946,6 +2439,23 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
         const lanternGlow = 0.22 + sunsetWeight * 0.28 + starlightWeight * 0.48;
         bowHaloMat.opacity = lanternGlow * (reducedMotion ? 1 : 0.90 + 0.10 * Math.sin(time * 2.8));
       });
+
+      // A pair of ducks paddling slowly upstream along the near canal, now and then tipping up to feed.
+      [
+        { up: sharedTextures.drakeUp, down: sharedTextures.drakeDown, lag: 0, dy: 0, offset: 0 },
+        { up: sharedTextures.henUp, down: sharedTextures.henDown, lag: 0.62, dy: 0.05, offset: 5.5 },
+      ].forEach((duck) => {
+        if (!duck.up || !duck.down) return;
+        addPosedCritter({
+          poseA: duck.up, poseB: duck.down, x: 0, y: 0.6, h: 0.34, aspect: 128 / 80, order: 15,
+          cycle: 19, holdA: 13, rise: 0.8, offset: duck.offset, haze: 0xe9cbc6, hazeMix: 0.12, reflect: 0.22,
+          path: (time, reducedMotion, place) => {
+            const t = reducedMotion ? 0 : time;
+            place.x = 12.5 - THREE.MathUtils.euclideanModulo(t * 0.16 + duck.lag + 4, 27);
+            place.y = 0.6 + duck.dy + (reducedMotion ? 0 : Math.sin(time * 1.3 + duck.offset) * 0.012);
+          },
+        });
+      });
     } else if (activeSceneId === 'starfall-dunes') {
       buildForegroundBottom(sharedTextures.desertTuft, 631, 8, [0.78, 1.18], 0.92, 0.07);
       addPulsingHalos(glowSpots, plateWidth, pathPosition, 1.45, true);
@@ -2051,6 +2561,51 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
           m.mat.opacity = fade * (watching ? 0.84 : 0.44) * pulse;
         }
       });
+
+      // The oasis: a still pool between the dunes, date palms swaying, and a fennec fox come to drink.
+      if (sharedTextures.oasisPool && sharedTextures.palm) {
+        const pool = uvToWorld(0.61, 0.352, plateWidth, pathPosition);
+        const poolW = 4.4;
+        const poolH = poolW * (128 / 512);
+        const poolMat = new THREE.MeshBasicMaterial({
+          map: sharedTextures.oasisPool, transparent: true, depthTest: false, depthWrite: false,
+        });
+        addSceneMesh(groups.background, poolMat, pool.x, pool.y, poolW, poolH, 13);
+        const palms = [
+          { tex: sharedTextures.palmLeft, dx: -1.55, h: 2.7, amp: 0.05, phase: 0.4, order: 12 },
+          { tex: sharedTextures.palm, dx: -0.95, h: 2.05, amp: 0.045, phase: 1.9, order: 12 },
+          { tex: sharedTextures.palm, dx: 1.7, h: 2.45, amp: 0.05, phase: 3.1, order: 12 },
+        ];
+        for (const p of palms) {
+          addSwayFoliage(groups.background, p.tex, {
+            x: pool.x + p.dx, y: pool.y + 0.12 + p.h * 0.5, w: p.h * (256 / 384), h: p.h,
+            order: p.order, amp: p.amp, freq: 0.7, phase: p.phase, opacity: 0.97,
+          });
+        }
+        const glints = Array.from({ length: 4 }, (_, i) => {
+          const mat = new THREE.MeshBasicMaterial({
+            map: sharedTextures.shimmerStreak, color: 0xc8d6ff, transparent: true, opacity: 0,
+            blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false,
+          });
+          const mesh = addSceneMesh(groups.background, mat, pool.x - 1.2 + i * 0.8, pool.y - 0.02 + (i % 2) * 0.08, 0.7, 0.05, 14);
+          return { mesh, mat, phase: i * 1.6, x: mesh.position.x };
+        });
+        updaters.push((time, reducedMotion, grade) => {
+          poolMat.color.copy(grade);
+          for (const g of glints) {
+            const pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(time * 0.6 + g.phase);
+            g.mesh.position.x = g.x + (reducedMotion ? 0 : Math.sin(time * 0.2 + g.phase) * 0.15);
+            g.mat.opacity = 0.18 * pulse;
+          }
+        });
+        if (sharedTextures.fennecUp && sharedTextures.fennecDown) {
+          addPosedCritter({
+            poseA: sharedTextures.fennecDown, poseB: sharedTextures.fennecUp,
+            x: pool.x - 2.05, y: pool.y - 0.1, h: 0.52, aspect: 192 / 144, order: 15,
+            cycle: 15, holdA: 8, rise: 0.9, offset: 2, haze: 0x7d8cb6, hazeMix: 0.1,
+          });
+        }
+      }
 
       // Real astronomical constellations cycling randomly on every `E` press
       const constSurface = sharedTextures.constellations.image;
@@ -2265,9 +2820,29 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
           r.mat.opacity = Math.sin(cycle * Math.PI) * 0.52;
         }
       });
+
+      // A crane standing in the shallows by the lily pads, fishing with slow patience.
+      if (sharedTextures.craneUp && sharedTextures.craneDown) {
+        const shallows = uvToWorld(0.335, 0.285, plateWidth, pathPosition);
+        addPosedCritter({
+          poseA: sharedTextures.craneUp, poseB: sharedTextures.craneDown,
+          x: shallows.x, y: shallows.y, h: 1.35, aspect: 160 / 256, order: 15,
+          cycle: 22, holdA: 12, rise: 1.6, offset: 4, haze: 0xd6e4d4, hazeMix: 0.28, reflect: 0.2, breathe: 0.002,
+        });
+      }
     } else if (activeSceneId === 'sunset-village') {
       buildForegroundBottom(sharedTextures.blossomGrass, 857, 10, [0.90, 1.32], 0.92, 0.09);
       addPulsingHalos(glowSpots, plateWidth, pathPosition, 1.35, true);
+
+      // A ginger cat on the garden wall, dozing, then sitting up to watch the evening.
+      if (sharedTextures.catUp && sharedTextures.catDown) {
+        const wall = uvToWorld(0.215, 0.418, plateWidth, pathPosition);
+        addPosedCritter({
+          poseA: sharedTextures.catDown, poseB: sharedTextures.catUp,
+          x: wall.x, y: wall.y, h: 0.5, aspect: 160 / 128, order: 14,
+          cycle: 26, holdA: 16, rise: 1.4, offset: 6, haze: 0xe2c7be, hazeMix: 0.14,
+        });
+      }
     }
   }
 
@@ -3009,6 +3584,19 @@ export async function createWorld(canvas, initialScene) {
       mistPuff: trackResource(effectTexture(drawMistPuff, 96)),
       deerUp: trackResource(effectTexture((ctx, w, h) => drawDeer(ctx, w, h, false), 128, 96)),
       deerDown: trackResource(effectTexture((ctx, w, h) => drawDeer(ctx, w, h, true), 128, 96)),
+      palm: trackResource(effectTexture((ctx, w, h) => drawPalm(ctx, w, h, 1), 160, 240)),
+      palmLeft: trackResource(effectTexture((ctx, w, h) => drawPalm(ctx, w, h, -0.7), 160, 240)),
+      oasisPool: trackResource(effectTexture(drawOasisPool, 384, 96)),
+      fennecUp: trackResource(effectTexture((ctx, w, h) => drawFennec(ctx, w, h, false), 96, 72)),
+      fennecDown: trackResource(effectTexture((ctx, w, h) => drawFennec(ctx, w, h, true), 96, 72)),
+      craneUp: trackResource(effectTexture((ctx, w, h) => drawCrane(ctx, w, h, false), 80, 128)),
+      craneDown: trackResource(effectTexture((ctx, w, h) => drawCrane(ctx, w, h, true), 80, 128)),
+      drakeUp: trackResource(effectTexture((ctx, w, h) => drawDuck(ctx, w, h, false, true), 64, 40)),
+      drakeDown: trackResource(effectTexture((ctx, w, h) => drawDuck(ctx, w, h, true, true), 64, 40)),
+      henUp: trackResource(effectTexture((ctx, w, h) => drawDuck(ctx, w, h, false, false), 64, 40)),
+      henDown: trackResource(effectTexture((ctx, w, h) => drawDuck(ctx, w, h, true, false), 64, 40)),
+      catUp: trackResource(effectTexture((ctx, w, h) => drawCat(ctx, w, h, false), 80, 64)),
+      catDown: trackResource(effectTexture((ctx, w, h) => drawCat(ctx, w, h, true), 80, 64)),
       shootingStar: trackResource(effectTexture(drawShootingStar, 160, 24)),
       distantBird: trackResource(effectTexture(drawDistantBird, 64, 32)),
       koi: trackResource(effectTexture(drawKoi, 96, 48)),
@@ -3076,6 +3664,8 @@ export async function createWorld(canvas, initialScene) {
       atmosphere: { value: new THREE.Vector4(0, 0, 0, 0) },
       framing: { value: 0 },
       tone: { value: new THREE.Vector4(1, 1, 0, 0) },
+      windowRects: { value: Array.from({ length: MAX_WINDOWS }, () => new THREE.Vector4(0, 0, 0.01, 0.01)) },
+      windowCount: { value: 0 },
     };
 
     const paintingMaterial = trackResource(new THREE.ShaderMaterial({
@@ -3208,7 +3798,14 @@ export async function createWorld(canvas, initialScene) {
         atmo?.cloudShadows ? 1 : 0,
       );
       uniforms.framing.value = atmo?.framing ?? 0;
-      uniforms.tone.value.set(atmo?.contrast ?? 1, atmo?.saturation ?? 1, atmo?.autumn ?? 0, 0);
+      uniforms.tone.value.set(atmo?.contrast ?? 1, atmo?.saturation ?? 1, atmo?.autumn ?? 0, atmo?.dusk ?? 0);
+      const windows = Array.isArray(sceneDef.effects?.windows) ? sceneDef.effects.windows : [];
+      uniforms.windowCount.value = Math.min(MAX_WINDOWS, windows.length);
+      for (let i = 0; i < MAX_WINDOWS; i++) {
+        const w = windows[i];
+        if (w && i < MAX_WINDOWS) uniforms.windowRects.value[i].set(w.u, w.v, w.w, w.h);
+        else uniforms.windowRects.value[i].set(0, 0, 0.01, 0.01);
+      }
 
       const fb = sceneDef.effects?.fallsBand;
       if (fb) {
