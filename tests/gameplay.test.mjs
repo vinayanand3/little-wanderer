@@ -375,3 +375,14 @@ test('every interaction across all five worlds works, repeats cleanly, and recor
 
   assert.equal(state.memories.length, Object.keys(ALL_MEMORIES).length);
 });
+
+test('camera eases ahead of the traveler in the walking direction and holds the lead at rest', () => {
+  const state = createGame({ x: 0 });
+  progress(state, 3, { direction: 1 });
+  assert.ok(state.cameraX > state.traveler.x, 'camera leads to the right');
+  const lead = state.cameraX - state.traveler.x;
+  progress(state, 4);
+  assert.ok(state.cameraX - state.traveler.x > lead * 0.9, 'lead holds when standing still');
+  progress(state, 6, { direction: -1 });
+  assert.ok(state.cameraX < state.traveler.x, 'camera leads to the left after turning');
+});

@@ -69,9 +69,22 @@ const panelNames = {
 };
 const settingsFields = Object.keys(DEFAULT_SETTINGS).filter((name) => name !== 'preset');
 const lifetime = new AbortController();
+// Location changes dissolve through a warm dusk curtain (see #trail-curtain in styles.css).
+const LOCATION_FADE_MS = 900;
+// The title screen drifts slowly across the scenery while it waits.
+const TITLE_PAN_RANGE = 2.6;
+const TITLE_PAN_SPEED = 0.045;
+// The HUD steps back after a quiet spell and returns on any input.
+const HUD_IDLE_SECONDS = 5;
+let lastInputAt = 0;
+let hudResting = false;
 
 function listen(target, event, fn) {
   target.addEventListener(event, fn, { signal: lifetime.signal });
+}
+function easeInOut(t) {
+  const x = Math.min(1, Math.max(0, t));
+  return x * x * (3 - 2 * x);
 }
 function waitMs(ms) {
   return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
@@ -111,7 +124,8 @@ function syncUI() {
   const activeInteraction = getActiveInteraction(game);
   hud.hidden = !started || settings.hideHud || game.mode !== 'play' || Boolean(activeInteraction?.hideHud);
   byId('continue').hidden = !hasSave;
-  const curtainOpacity = switchingScene ? sceneFade : (started ? game.trailFade : 0);
+  const trailOpacity = started ? easeInOut(game.trailFade) : 0;
+  const curtainOpacity = switchingScene ? sceneFade : trailOpacity;
   trailCurtain.style.opacity = curtainOpacity.toFixed(3);
   const exitDir = started && !switchingScene ? trailExitDirection(game) : 0;
   trailHint.hidden = !exitDir;
@@ -128,6 +142,12 @@ function syncUI() {
   }
   const memoryNoticeActive = started && time < memoryNoticeUntil;
   journalButton?.classList.toggle('journal-pulse', memoryNoticeActive);
+  const quiet = started && !memoryNoticeActive && !hud.contains(document.activeElement)
+    && time - lastInputAt > HUD_IDLE_SECONDS;
+  if (quiet !== hudResting) {
+    hudResting = quiet;
+    hud.classList.toggle('hud-resting', quiet);
+  }
   modeNote.classList.toggle('companion-response', !hud.hidden);
   const baseNote = companionResponse
     ? 'Your companion settles beside you'
@@ -280,7 +300,7 @@ async function selectLocation(sceneId) {
   pressed.clear();
   focusReturn = null;
   dialog.close();
-  const fadeMs = settings.reducedMotion ? 0 : 180;
+  const fadeMs = settings.reducedMotion ? 0 : LOCATION_FADE_MS;
   trailCurtain.classList.toggle('scene-transition', !settings.reducedMotion);
   sceneFade = 1;
   syncUI();
@@ -335,7 +355,10 @@ async function start(continuing) {
   if (game.location !== previousLocation) {
     await applySceneChange(game.location);
   }
+  // Ease from wherever the title pan drifted back to the traveler.
+  game.cameraX = titleCameraX();
   started = true;
+  wakeHud();
   void audio.unlock();
   syncSceneLabels();
   syncAudio();
@@ -372,8 +395,18 @@ function simulate(dt) {
   if (time - savedAt > 4 && Math.abs(game.traveler.x - lastSaveX) > 0.5) persist();
   audio.update(game.traveler.x);
 }
+function titleCameraX() {
+  if (settings.reducedMotion) return game.cameraX;
+  const limit = getScene(game.location).cameraLimit;
+  const panned = game.cameraX + Math.sin(time * TITLE_PAN_SPEED) * TITLE_PAN_RANGE;
+  return Math.min(limit, Math.max(-limit, panned));
+}
+function wakeHud() {
+  lastInputAt = time;
+}
 function render() {
-  world.render({ ...game, activityTime: game.activityTime, time, reducedMotion: settings.reducedMotion, preset: settings.preset });
+  const cameraX = started ? game.cameraX : titleCameraX();
+  world.render({ ...game, cameraX, activityTime: game.activityTime, time, reducedMotion: settings.reducedMotion, preset: settings.preset });
   syncUI();
 }
 function frame(now) {
@@ -386,6 +419,7 @@ function frame(now) {
 }
 
 listen(window, 'keydown', (event) => {
+  wakeHud();
   if (dialog.open || !started || switchingScene || event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.code === 'Space' && document.activeElement instanceof HTMLButtonElement) return;
   if (movementKeys.has(event.code)) {
@@ -408,6 +442,8 @@ listen(window, 'keydown', (event) => {
   }
 });
 listen(window, 'keyup', (event) => held.delete(event.code));
+listen(window, 'pointermove', wakeHud);
+listen(window, 'pointerdown', wakeHud);
 listen(window, 'blur', () => { held.clear(); pressed.clear(); });
 listen(document, 'visibilitychange', () => {
   held.clear();

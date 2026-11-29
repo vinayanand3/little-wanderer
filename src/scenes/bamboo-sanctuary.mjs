@@ -1,11 +1,13 @@
+// Bamboo stalks run from the path to the top edge, so the whole plate above the path shares one
+// depth to keep them straight. Depth here comes from the separate stalk and foreground layers.
 const PARALLAX = Object.freeze({
-  sky: 0.80,
-  far: 0.84,
+  sky: 0.90,
+  far: 0.90,
   background: 0.90,
-  midground: 0.95,
+  midground: 0.90,
   gameplay: 1.00,
-  foreground: 1.04,
-  near: 1.08,
+  foreground: 1.10,
+  near: 1.18,
 });
 
 export const bambooSanctuary = Object.freeze({

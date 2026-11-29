@@ -27,7 +27,14 @@ export const MEMORIES = ALL_MEMORIES;
 
 const TRAIL = 1.05;
 const TRAIL_ENTRY_INSET = 1.2;
-const TRAIL_FADE_SECONDS = 0.35;
+// Fading out while the traveler keeps walking past the edge, then a slower reveal on arrival,
+// reads as time passing rather than a cut.
+const TRAIL_FADE_OUT_SECONDS = 1.1;
+const TRAIL_FADE_IN_SECONDS = 1.6;
+// The camera leads the traveler slightly so they face open space, easing over turns.
+export const CAMERA_LEAD = 1.3;
+const CAMERA_LEAD_RATE = 0.9;
+const CAMERA_FOLLOW_RATE = 2.2;
 const HOP_SPEED = 2.4;
 const GRAVITY = 9.4;
 const PET_SECONDS = 2.8;
@@ -90,6 +97,7 @@ export function createGame(save) {
     traveler: actor(x, scene),
     dog: actor(dogSpawnX(x, scene), scene),
     cameraX: clampCamera(x, scene),
+    cameraLead: 0,
     walkFacing: 1,
     mode: 'play',
     activity: null,
@@ -110,6 +118,7 @@ export function changeScene(state, sceneId, options = {}) {
   state.traveler = actor(x, scene);
   state.dog = actor(dogSpawnX(x, scene), scene);
   state.cameraX = clampCamera(x, scene);
+  state.cameraLead = 0;
   state.walkFacing = 1;
   state.mode = 'play';
   state.activity = null;
@@ -299,7 +308,7 @@ export function trailExitDirection(state) {
 function advanceTrail(state, scene, direction, dt, event) {
   const exit = trailExitDirection(state);
   const crossing = !state.trailArriving && exit !== 0 && exit === direction;
-  const fadeStep = (crossing ? dt : -dt) / TRAIL_FADE_SECONDS;
+  const fadeStep = crossing ? dt / TRAIL_FADE_OUT_SECONDS : -dt / TRAIL_FADE_IN_SECONDS;
   state.trailFade = Math.min(1, Math.max(0, state.trailFade + fadeStep));
   if (state.trailFade === 0) state.trailArriving = false;
   if (!crossing || state.trailFade < 1) return;
@@ -317,7 +326,8 @@ function advanceTrail(state, scene, direction, dt, event) {
   state.walkFacing = exit;
   state.traveler.vx = 0;
   state.dog.vx = 0;
-  state.cameraX = clampCamera(entry, nextScene);
+  state.cameraLead = exit * CAMERA_LEAD;
+  state.cameraX = clampCamera(entry + state.cameraLead, nextScene);
   state.trailArriving = true;
   event.looped = true;
   event.sceneChanged = nextScene.id;
@@ -351,8 +361,13 @@ export function updateGame(state, input = {}, delta = 0) {
   advanceTrail(state, scene, Math.sign(input.direction || 0), dt, event);
   const currentScene = getScene(state.location);
   if (state.mode !== 'scenic') {
-    const target = clampCamera(state.traveler.x, currentScene);
-    state.cameraX += (target - state.cameraX) * (1 - Math.exp(-4.6 * dt));
+    // Lead toward the walking direction while moving; hold the lead when standing still.
+    if (Math.abs(state.traveler.vx) > 0.07) {
+      const leadTarget = Math.sign(state.traveler.vx) * CAMERA_LEAD;
+      state.cameraLead += (leadTarget - state.cameraLead) * (1 - Math.exp(-CAMERA_LEAD_RATE * dt));
+    }
+    const target = clampCamera(state.traveler.x + state.cameraLead, currentScene);
+    state.cameraX += (target - state.cameraX) * (1 - Math.exp(-CAMERA_FOLLOW_RATE * dt));
   }
   return event;
 }

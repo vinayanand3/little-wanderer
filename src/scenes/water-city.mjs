@@ -1,11 +1,13 @@
+// Tall painted structures span the upper bands, so they share one depth there to stay upright.
+// The depth split sits at the waterline, where a shear reads as water.
 const PARALLAX = Object.freeze({
-  sky: 0.80,
+  sky: 0.84,
   far: 0.84,
-  background: 0.90,
-  midground: 0.95,
+  background: 0.84,
+  midground: 0.92,
   gameplay: 1.00,
-  foreground: 1.04,
-  near: 1.08,
+  foreground: 1.10,
+  near: 1.18,
 });
 
 export const waterCity = Object.freeze({

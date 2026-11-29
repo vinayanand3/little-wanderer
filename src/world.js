@@ -22,6 +22,10 @@ const DEFAULT_TONES = {
 const MAX_GLOW_SPOTS = 4;
 const normalCameraHeight = 9;
 const scenicWidening = 0.35;
+// Rest Mode slowly settles the frame a little tighter, like sinking into a seat.
+const restSettle = -0.035;
+const restSettleRate = 0.11;
+const restReturnRate = 1.4;
 const plateHeightSpan = normalCameraHeight * 1.045;
 
 function uvToWorld(u, v, plateWidth = 28.8, pathPosition = 0.19) {
@@ -2812,6 +2816,7 @@ export async function createWorld(canvas, initialScene) {
     let pixelRatio = 0;
     let previousTime;
     let scenicWidth = 0;
+    let restZoom = 0;
     let scenicAnchorX = 0;
     let wasScenic = false;
     let cameraDirty = true;
@@ -3009,9 +3014,15 @@ export async function createWorld(canvas, initialScene) {
       const aspect = width / height;
       const baseViewWidth = Math.min(normalCameraHeight * aspect, 22);
       const baseViewHeight = baseViewWidth / aspect;
-      const spread = 1 + nextWidth;
-      if (resized || cameraDirty || nextWidth !== scenicWidth) {
+      const restTarget = mode === 'rest' && !reducedMotion ? restSettle : 0;
+      let nextRestZoom = reducedMotion
+        ? restTarget
+        : THREE.MathUtils.damp(restZoom, restTarget, restTarget ? restSettleRate : restReturnRate, interval);
+      if (Math.abs(nextRestZoom - restTarget) < 0.0002) nextRestZoom = restTarget;
+      const spread = 1 + nextWidth + nextRestZoom;
+      if (resized || cameraDirty || nextWidth !== scenicWidth || nextRestZoom !== restZoom) {
         scenicWidth = nextWidth;
+        restZoom = nextRestZoom;
         cameraDirty = false;
         const scenicProgress = scenicWidening > 0 ? scenicWidth / scenicWidening : 0;
         const anchorOffset = scenicAnchorX * scenicWidth * (1 - scenicProgress * 0.65);
