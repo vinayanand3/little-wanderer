@@ -5,6 +5,9 @@ const path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const output = path.resolve(process.env.SCREENSHOT_DIR || 'output/playwright');
 const url = process.env.GAME_URL || 'http://localhost:8000';
+// Walking between worlds fades out over 1.1 s and reveals over 1.6 s (src/gameplay.mjs).
+const TRAIL_CROSS_MS = 1300;
+const TRAIL_REVEAL_MS = 1800;
 
 async function check() {
   await fs.mkdir(output, { recursive: true });
@@ -71,7 +74,7 @@ async function check() {
       } finally {
         await page.keyboard.up(code);
       }
-      await step(400);
+      await step(1800);
       assert.equal((await state()).trailFade, 0);
       assert.equal(await page.locator('#trail-hint').isVisible(), true);
     };
@@ -228,6 +231,8 @@ async function check() {
     assert.equal((await state()).mode, 'rest');
     await key('ArrowRight', 500);
     assert.equal((await state()).mode, 'play');
+    // Rest Mode settles the frame slightly tighter; let it ease back before measuring.
+    await step(4000);
     const normalWidth = (await state()).rendering.viewWidth;
     await key('c');
     const scenic = await state();
@@ -244,7 +249,7 @@ async function check() {
     assert.equal(await page.locator('#trail-hint').textContent(), 'Keep walking to enter Water City');
 
     // Seamless cross-world trail crossing (Woods Daylight -> Water City Golden Sunset)
-    await key('ArrowRight', 450);
+    await key('ArrowRight', TRAIL_CROSS_MS);
     await page.waitForFunction(() => {
       const s = JSON.parse(window.render_game_to_text());
       return s.location === 'water-city' && !s.switchingScene;
@@ -455,12 +460,12 @@ async function check() {
     assert.equal(await page.evaluate(() => window.testAudioContexts.length), 1);
     await reachEnd(-1);
     assert.equal(await page.locator('#trail-hint').textContent(), 'Keep walking to enter Sunset Village');
-    await key('ArrowLeft', 450);
+    await key('ArrowLeft', TRAIL_CROSS_MS);
     await page.waitForFunction(() => {
       const s = JSON.parse(window.render_game_to_text());
       return s.location === 'sunset-village' && !s.switchingScene;
     });
-    await step(500);
+    await step(TRAIL_REVEAL_MS);
     const westbound = await state();
     assert.equal(westbound.location, 'sunset-village');
     assert.equal(westbound.preset, 'starlight');
@@ -469,12 +474,12 @@ async function check() {
     assert.ok(westbound.dog.x > westbound.traveler.x);
     await reachEnd(1);
     assert.equal(await page.locator('#trail-hint').textContent(), 'Keep walking to enter Whispering Woods');
-    await key('ArrowRight', 450);
+    await key('ArrowRight', TRAIL_CROSS_MS);
     await page.waitForFunction(() => {
       const s = JSON.parse(window.render_game_to_text());
       return s.location === 'woods' && !s.switchingScene;
     });
-    await step(500);
+    await step(TRAIL_REVEAL_MS);
     const eastbound = await state();
     assert.equal(eastbound.location, 'woods');
     assert.equal(eastbound.preset, 'daylight');
