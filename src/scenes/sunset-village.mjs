@@ -29,7 +29,7 @@ export const sunsetVillage = Object.freeze({
   }),
   // A low sun sinking between the hills, blush haze, the river catching the sky.
   atmosphere: Object.freeze({
-    sun: Object.freeze({ u: 0.62, v: 0.62, radius: 0.05, strength: 1.0 }),
+    sun: Object.freeze({ u: 0.573, v: 0.628, radius: 0.04, strength: 0.7 }),
     sunColor: 0xffd2a0,
     haze: 0xefc7bd,
     hazeStrength: 0.12,
@@ -41,12 +41,12 @@ export const sunsetVillage = Object.freeze({
   }),
   effects: Object.freeze({
     ambient: 'sunset-village',
-    waterBand: Object.freeze({ minY: 0.20, maxY: 0.32, softness: 0.018 }),
+    waterBand: Object.freeze({ minY: 0.212, maxY: 0.325, softness: 0.012 }),
     fallsBand: null,
     glowSpots: Object.freeze([
-      Object.freeze({ u: 0.177, v: 0.510, radius: 0.038, intensity: 0.88 }),
-      Object.freeze({ u: 0.256, v: 0.510, radius: 0.038, intensity: 0.86 }),
-      Object.freeze({ u: 0.307, v: 0.479, radius: 0.038, intensity: 0.84 }),
+      Object.freeze({ u: 0.115, v: 0.530, radius: 0.034, intensity: 0.75 }),
+      Object.freeze({ u: 0.253, v: 0.530, radius: 0.034, intensity: 0.75 }),
+      Object.freeze({ u: 0.383, v: 0.535, radius: 0.036, intensity: 0.85 }),
     ]),
   }),
   landmarks: Object.freeze({

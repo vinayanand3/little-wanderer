@@ -37,16 +37,16 @@ export const bambooSanctuary = Object.freeze({
     reflections: true,
     cloudShadows: false,
     framing: 0.6,
-    contrast: 1.16,
-    saturation: 1.12,
+    contrast: 1.04,
+    saturation: 0.96,
     fireflies: true,
   }),
   effects: Object.freeze({
     ambient: 'bamboo-sanctuary',
-    waterBand: Object.freeze({ minY: 0.20, maxY: 0.40, softness: 0.02 }),
+    waterBand: Object.freeze({ minY: 0.205, maxY: 0.355, softness: 0.015 }),
     fallsBand: null,
     glowSpots: Object.freeze([
-      Object.freeze({ u: 0.715, v: 0.495, radius: 0.04, intensity: 0.76 }),
+      Object.freeze({ u: 0.711, v: 0.565, radius: 0.034, intensity: 0.72 }),
     ]),
   }),
   landmarks: Object.freeze({

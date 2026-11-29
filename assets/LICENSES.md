@@ -12,6 +12,17 @@ On November 28, 2026, five additional original storybook illustrations were gene
 - `effects/ferns.webp` (`references/art-source/foliage.png`) — 640×456 foreground painterly ferns extracted from the original foliage sheet.
 - `effects/gondola.webp` (512×192), `effects/koi.webp` (320×140), `effects/songbird.webp` (256×160), and `effects/canal-bird.webp` (256×160) — original painterly prop sprites crafted locally in Python/PIL matching the project's storybook watercolor palette.
 
+## Diorama repaint (November 29, 2026)
+
+All five world panoramas were replaced on November 29, 2026 with new 3840×1280 plates that Vinay generated with an AI image tool from the project's art prompt pack (golden-hour miniature diorama style, no characters or animals painted in). They replace the earlier panoramas listed above, at the same paths:
+- `backgrounds/quiet-woods.webp`: Whispering Woods, autumn forest with cottage and waterfall. Encoded as is.
+- `backgrounds/water-city.webp`: Water City at dusk. Shifted up 32 px (the bottom foreground strip stretched to fill) so the quay lines up with the walking path.
+- `backgrounds/starfall-dunes.webp`: Starfall Dunes at night with the oasis. Shifted up 13 px the same way.
+- `backgrounds/bamboo-sanctuary.webp`: Bamboo Sanctuary. Encoded as is.
+- `backgrounds/sunset-village.webp`: Sunset Village. Encoded as is.
+
+The source PNGs are kept outside the repo, in the project's shared files (`little-wanderer/new-art/`).
+
 Legacy unused files (`backgrounds/woods.webp` and `parallax/*`) were removed on November 28, 2026. The project uses AI-generated artwork under the applicable tool output terms; no exclusive copyright is asserted.
 
 All scene audio and raster/shader effects are original procedural work produced in `src/audio.js` and `src/world.js`. They use synthesized noise, tones, canvas artwork, and local original panoramas. There are no sampled recordings or external asset requests.
