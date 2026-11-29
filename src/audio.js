@@ -1,4 +1,5 @@
 import { DEFAULT_SCENE_ID, getScene } from './scenes/index.mjs';
+import { createLofi } from './lofi.js';
 
 const DEFAULT_AUDIO = Object.freeze({
   windFreq: 330,
@@ -59,7 +60,9 @@ function startSilentKeeper() {
 }
 
 export function createAudio(initialScene) {
-  let context, channels, master, windFilter, windGain, waterFilter, waterGain, birds, notes;
+  let context, channels, master, windFilter, windGain, waterFilter, waterGain, birds, lofi;
+  // The wind and water beds sit well under the music, as a soft texture rather than a hiss.
+  const BED = 0.3;
   let nextBird = 0;
   let nextMusician = 0;
   let waterLevel = 0.13;
@@ -108,10 +111,10 @@ export function createAudio(initialScene) {
     if (!context || !windFilter || !waterFilter) return;
     const now = context.currentTime;
     windFilter.frequency.setTargetAtTime(sceneAudio.windFreq, now, rampSeconds);
-    windGain.setTargetAtTime(sceneAudio.windLevel, now, rampSeconds);
-    waterFilter.frequency.setTargetAtTime(sceneAudio.waterFreq, now, rampSeconds);
+    windGain.setTargetAtTime(sceneAudio.windLevel * BED, now, rampSeconds);
+    waterFilter.frequency.setTargetAtTime(sceneAudio.waterFreq * 2.2, now, rampSeconds);
     waterLevel = sceneAudio.waterBase;
-    waterGain.setTargetAtTime(waterLevel, now, rampSeconds);
+    waterGain.setTargetAtTime(waterLevel * BED, now, rampSeconds);
   }
 
   function playAmbientVoice(now) {
@@ -156,16 +159,17 @@ export function createAudio(initialScene) {
           master.connect(context.destination);
           channels = Object.fromEntries(['music', 'ambience', 'effects'].map((name) => [name, new GainNode(context)]));
           for (const channel of Object.values(channels)) channel.connect(master);
-          const wind = noise('lowpass', sceneAudio.windFreq, sceneAudio.windLevel, channels.ambience, 724);
+          const wind = noise('lowpass', sceneAudio.windFreq, sceneAudio.windLevel * BED, channels.ambience, 724);
           windFilter = wind.filter;
           windGain = wind.gain;
-          const stream = noise('highpass', sceneAudio.waterFreq, sceneAudio.waterBase, channels.ambience, 166);
+          const stream = noise('lowpass', sceneAudio.waterFreq * 2.2, sceneAudio.waterBase * BED, channels.ambience, 166);
           waterFilter = stream.filter;
           waterGain = stream.gain;
           waterLevel = sceneAudio.waterBase;
           birds = channels.ambience;
           nextBird = context.currentTime + 2.5;
-          notes = context.currentTime + 1;
+          lofi = createLofi(context, channels.music);
+          lofi.setStyle(sceneAudio.lofi);
         } catch {
           context?.close().catch(() => {});
           context = null;
@@ -187,8 +191,8 @@ export function createAudio(initialScene) {
         const now = context.currentTime;
         nextBird = now + 2.4;
         nextMusician = now + 1.2;
-        notes = now + 1.4;
       }
+      lofi?.setStyle(sceneAudio.lofi);
     },
     get running() { return context?.state === 'running'; },
     settings(value) { settings = value; sync(); },
@@ -208,12 +212,12 @@ export function createAudio(initialScene) {
         : sceneAudio.waterBase;
       if (Math.abs(waterLevel - waterTarget) > 0.02) {
         waterLevel = waterTarget;
-        waterGain.setTargetAtTime(waterLevel, now, 0.4);
+        waterGain.setTargetAtTime(waterLevel * BED, now, 0.4);
       }
       const nearMusician = activity === 'musician' || (activeSceneId === 'water-city' && Math.abs(position - 6) < 2.2);
       if (nearMusician && now > nextMusician) {
         const phrases = [
-          [293.66, 369.99, 440.0, 587.33, 440.0],
+          [293.66, 349.23, 440.0, 587.33, 440.0],
           [329.63, 440.0, 493.88, 659.25, 493.88],
         ];
         const phrase = phrases[musicianStep % phrases.length];
@@ -227,16 +231,7 @@ export function createAudio(initialScene) {
         playAmbientVoice(now);
         nextBird = now + sceneAudio.birdInterval + Math.sin(now) * 2.5;
       }
-      if (now > notes) {
-        const chord = Array.isArray(sceneAudio.chord) && sceneAudio.chord.length ? sceneAudio.chord : DEFAULT_AUDIO.chord;
-        chord.forEach((f, i) => {
-          const start = now + i * 0.8 + 0.03;
-          tone(f, start, 5.4, sceneAudio.chordLevel, channels.music);
-          // A soft octave above, so the chord still carries on small phone speakers that drop low notes.
-          tone(f * 2, start + 0.02, 4.8, sceneAudio.chordLevel * 0.55, channels.music);
-        });
-        notes = now + sceneAudio.chordInterval;
-      }
+      lofi?.schedule(now);
     },
     chime() {
       if (!enabled || context?.state !== 'running') return;
@@ -248,6 +243,8 @@ export function createAudio(initialScene) {
         try { source.stop(); } catch { /* already stopped */ }
       }
       sources.length = 0;
+      lofi?.stop();
+      lofi = null;
       context?.close().catch(() => {});
       context = null;
       silentKeeper?.pause();

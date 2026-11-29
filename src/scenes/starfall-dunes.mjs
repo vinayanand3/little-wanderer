@@ -130,6 +130,12 @@ export const starfallDunes = Object.freeze({
     chord: Object.freeze([110.0, 164.81, 220.0, 329.63]),
     chordInterval: 17,
     chordLevel: 0.016,
+    // Lo-fi band: tempo, drum feel and four bars of chords (MIDI notes, root first).
+    lofi: Object.freeze({
+      bpm: 64,
+      drums: 'soft',
+      chords: Object.freeze([[57, 60, 64, 71], [53, 57, 60, 64], [48, 52, 55, 59], [55, 59, 62, 64]].map(Object.freeze)),
+    }),
   }),
 });
 
