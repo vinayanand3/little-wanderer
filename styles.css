@@ -132,3 +132,11 @@ body.touch #prompt{padding:.7rem 1.1rem;font-size:.95rem}
   .chapter{margin-bottom:.8rem}
   dialog{max-height:92vh;padding:1rem 1.2rem}
 }
+/* Phones: keep the prompt and action bar clear of the traveler and dog, who walk in the lower third. */
+@media (orientation:portrait) and (max-width:520px){
+  body.touch .key-bar{top:calc(env(safe-area-inset-top) + 4.4rem);bottom:auto}
+  body.touch #prompt,body.touch #mode-note.companion-response{top:calc(env(safe-area-inset-top) + 7.6rem);bottom:auto}
+}
+@media (orientation:landscape) and (max-height:500px){
+  body.touch #prompt,body.touch #mode-note.companion-response{top:calc(env(safe-area-inset-top) + .6rem);bottom:auto}
+}
