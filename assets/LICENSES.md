@@ -37,7 +37,7 @@ The interface fonts in `assets/fonts/` are served locally under the SIL Open Fon
 
 The traveler and the dog were redrawn on November 29, 2026. Vinay generated the art with AI image tools from the project's character prompt pack (felt and wool storybook style). Every file under `characters/` now comes from that art:
 - `characters/traveler/gait.webp`: a six-frame side walk in a 3×2 sheet. It uses frames 1, 2, 3, 5, 6 and 7 of the eight he supplied, because frames 4 and 8 repeated the stride pose.
-- `characters/traveler/idle.webp`, `hop.webp`, `sit.webp` and `pet.webp`: single poses. `walk.webp` is the first walk frame.
+- `characters/traveler/idle.webp`, `hop.webp`, `sit.webp` and `pet.webp`: single poses. In `pet.webp` the reaching arm is bent up slightly, so her hand rests on top of the dog's head. `walk.webp` is the first walk frame.
 - `characters/dog/gait.webp`: an eight-frame trot in a 4×2 sheet. The two airborne frames were lowered to a third of their original lift.
 - `characters/dog/idle.webp`, `sit.webp`, `sniff.webp` and `happy.webp`: single poses. `walk.webp` is the first trot frame.
 
