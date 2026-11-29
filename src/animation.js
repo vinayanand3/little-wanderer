@@ -230,7 +230,8 @@ function makeActor(group, artwork, species, order) {
             u.blend.value = reducedMotion ? 1 : THREE.MathUtils.smoothstep(time - lastChange, 0, 0.13);
             u.gait.value = ((state.distance || 0) % stride) / stride;
             u.rhythm.value = strideAmplitude * (reducedMotion ? 0.42 : 1);
-            u.breathing.value = reducedMotion ? 0 : Math.sin(time * 2.25 + order) * 0.008;
+            // A slow, calm breath (about 5 s per cycle).
+            u.breathing.value = reducedMotion ? 0 : Math.sin(time * 1.25 + order) * 0.008;
             const wagging = state.animation === "wag" || state.animation === "happy";
             u.wag.value = isDog && !reducedMotion && !walking
                 ? Math.sin(time * (wagging ? 13 : 6)) * (wagging ? 0.10 : 0.027)
