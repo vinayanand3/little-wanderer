@@ -637,146 +637,6 @@ function ellipse(ctx, x, y, rx, ry, rot = 0) {
   ctx.fill();
 }
 
-// A date palm for the desert oasis, painted in moonlit night tones. Trunk base at the bottom centre.
-function drawPalm(ctx, width, height, lean = 1) {
-  ctx.save();
-  ctx.scale(width / 256, height / 384);
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  const top = [128 + 34 * lean, 104];
-  const ctrl = [128 + 4 * lean, 250];
-  const at = (t) => [
-    (1 - t) * (1 - t) * 128 + 2 * (1 - t) * t * ctrl[0] + t * t * top[0],
-    (1 - t) * (1 - t) * 382 + 2 * (1 - t) * t * ctrl[1] + t * t * top[1],
-  ];
-  // Trunk: one tapering curve with a moonlit edge and soft ring marks.
-  ctx.fillStyle = '#2c3150';
-  ctx.beginPath();
-  for (let i = 0; i <= 24; i++) {
-    const [x, y] = at(i / 24);
-    const r = 10 - (i / 24) * 4.5;
-    if (i === 0) ctx.moveTo(x - r, y); else ctx.lineTo(x - r, y);
-  }
-  for (let i = 24; i >= 0; i--) {
-    const [x, y] = at(i / 24);
-    ctx.lineTo(x + 10 - (i / 24) * 4.5, y);
-  }
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(150, 168, 222, 0.28)';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  for (let i = 0; i <= 24; i++) {
-    const [x, y] = at(i / 24);
-    const r = 10 - (i / 24) * 4.5;
-    if (i === 0) ctx.moveTo(x + r * 0.55, y); else ctx.lineTo(x + r * 0.55, y);
-  }
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(20, 22, 40, 0.45)';
-  ctx.lineWidth = 1.6;
-  for (let i = 1; i < 22; i++) {
-    const [x, y] = at(i / 22);
-    const r = 10 - (i / 22) * 4.5;
-    ctx.beginPath();
-    ctx.moveTo(x - r, y + 2);
-    ctx.quadraticCurveTo(x, y - 3, x + r, y + 2);
-    ctx.stroke();
-  }
-  // Fronds: long arching blades, each a feathered row of leaflets drooping toward the tip.
-  const fronds = [
-    [-3.0, 126, 0.95], [-2.6, 132, 0.8], [-2.2, 112, 0.55], [-1.75, 86, 0.3], [-1.35, 80, 0.28],
-    [-0.95, 104, 0.45], [-0.55, 128, 0.7], [-0.15, 134, 0.9], [0.25, 116, 1.0], [-1.55, 60, 0.1],
-  ];
-  for (const [angle, len, droop] of fronds) {
-    const dx = Math.cos(angle);
-    const dy = Math.sin(angle);
-    const end = [top[0] + dx * len, top[1] + dy * len * 0.75 + droop * 78];
-    const mid = [top[0] + dx * len * 0.6, top[1] + dy * len * 0.6 - 14];
-    const pt = (t) => [
-      (1 - t) * (1 - t) * top[0] + 2 * (1 - t) * t * mid[0] + t * t * end[0],
-      (1 - t) * (1 - t) * top[1] + 2 * (1 - t) * t * mid[1] + t * t * end[1],
-    ];
-    for (let k = 2; k <= 22; k++) {
-      const t = k / 22;
-      const [x, y] = pt(t);
-      const [px, py] = pt(t - 0.04);
-      const tx = x - px;
-      const ty = y - py;
-      const tl = Math.hypot(tx, ty) || 1;
-      const nx = -ty / tl;
-      const ny = tx / tl;
-      const leaf = 30 * Math.sin(Math.PI * Math.min(1, t * 1.15)) + 6;
-      ctx.strokeStyle = k % 4 === 0 ? '#2b4656' : '#1f3442';
-      ctx.lineWidth = 3.4 - t * 1.4;
-      for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.quadraticCurveTo(
-          x + nx * side * leaf * 0.5 + tx / tl * leaf * 0.2, y + ny * side * leaf * 0.5 + 4,
-          x + nx * side * leaf * 0.7 + tx / tl * leaf * 0.45, y + ny * side * leaf * 0.7 + leaf * 0.45,
-        );
-        ctx.stroke();
-      }
-    }
-    ctx.strokeStyle = '#1a2a36';
-    ctx.lineWidth = 3.6;
-    ctx.beginPath();
-    ctx.moveTo(top[0], top[1]);
-    ctx.quadraticCurveTo(mid[0], mid[1], end[0], end[1]);
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(160, 182, 232, 0.22)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(top[0], top[1] - 2);
-    ctx.quadraticCurveTo(mid[0], mid[1] - 2, end[0], end[1] - 2);
-    ctx.stroke();
-  }
-  // A cluster of dates under the crown.
-  ctx.fillStyle = '#5a3f3a';
-  for (let i = 0; i < 8; i++) ellipse(ctx, top[0] - 9 + (i % 4) * 5, top[1] + 12 + Math.floor(i / 4) * 6, 3.4, 3.4);
-  ctx.restore();
-}
-
-// The oasis pool: a still, dark pool holding the moon and a few stars, ringed by damp sand and reeds.
-function drawOasisPool(ctx, width, height) {
-  ctx.save();
-  ctx.scale(width / 512, height / 128);
-  const shore = ctx.createRadialGradient(256, 70, 40, 256, 70, 250);
-  shore.addColorStop(0, 'rgba(46, 54, 92, 0.85)');
-  shore.addColorStop(0.7, 'rgba(58, 66, 108, 0.55)');
-  shore.addColorStop(1, 'rgba(58, 66, 108, 0)');
-  ctx.fillStyle = shore;
-  ellipse(ctx, 256, 70, 250, 46);
-  const water = ctx.createLinearGradient(0, 40, 0, 110);
-  water.addColorStop(0, '#2c3a6c');
-  water.addColorStop(0.5, '#1d2752');
-  water.addColorStop(1, '#27346a');
-  ctx.fillStyle = water;
-  ellipse(ctx, 256, 72, 212, 30);
-  // The moon's broken reflection, and a cool rim of light along the far edge.
-  ctx.fillStyle = 'rgba(206, 220, 255, 0.5)';
-  for (let i = 0; i < 6; i++) ellipse(ctx, 330 + (i % 2) * 6, 56 + i * 5.5, 18 - i * 2.2, 1.6);
-  ctx.strokeStyle = 'rgba(176, 194, 240, 0.35)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.ellipse(256, 72, 210, 29, 0, Math.PI * 1.06, Math.PI * 1.94);
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(230, 236, 255, 0.75)';
-  for (const [x, y] of [[150, 64], [205, 80], [262, 60], [402, 78], [118, 82], [300, 90]]) ellipse(ctx, x, y, 1.4, 1.1);
-  // Reeds at both ends.
-  ctx.lineCap = 'round';
-  const reeds = [[58, 1], [70, -1], [80, 1], [92, 0], [432, 1], [446, -1], [458, 1], [470, 0], [420, -1]];
-  reeds.forEach(([x, lean], i) => {
-    const h = 34 + (i * 13) % 22;
-    ctx.strokeStyle = i % 2 ? '#24384a' : '#2e4656';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(x, 84);
-    ctx.quadraticCurveTo(x + lean * 6, 84 - h * 0.6, x + lean * 12, 84 - h);
-    ctx.stroke();
-  });
-  ctx.restore();
-}
-
 // A fennec fox for the oasis edge, facing right. headDown drinks from the pool.
 function drawFennec(ctx, width, height, headDown) {
   ctx.save();
@@ -2426,8 +2286,8 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
       buildForegroundBottom(sharedTextures.ferns || sharedTextures.meadowTuft, 411, 9, [1.02, 1.44], 0.94, 0.08);
       addDistantBirds(3, 712, 0x3f4742, 0.34);
 
-      // Soft curling cottage chimney smoke (chimney top at u=0.216, v=0.605)
-      const chimney = uvToWorld(0.216, 0.605, plateWidth, pathPosition);
+      // Soft curling cottage chimney smoke (chimney top at u=0.188, v=0.770)
+      const chimney = uvToWorld(0.188, 0.770, plateWidth, pathPosition);
       const smokePuffs = Array.from({ length: 6 }, (_, i) => {
         const mat = new THREE.MeshBasicMaterial({
           map: sharedTextures.mistPuff,
@@ -2456,7 +2316,7 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
 
       // A deer grazing far off in the meadow: head down for a while, then a slow look around.
       if (sharedTextures.deerUp && sharedTextures.deerDown) {
-        const meadow = uvToWorld(0.47, 0.292, plateWidth, pathPosition);
+        const meadow = uvToWorld(0.445, 0.405, plateWidth, pathPosition);
         const deerH = 0.48;
         const deerW = deerH * (256 / 192);
         const makeDeer = (map) => addSceneMesh(groups.background, new THREE.MeshBasicMaterial({
@@ -2491,8 +2351,8 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
         });
       }
 
-      // Waterfall base mist & spray clouds (falls base at u=0.68..0.77, v=0.255)
-      const fallsBase = uvToWorld(0.725, 0.258, plateWidth, pathPosition);
+      // Waterfall base mist & spray clouds (falls base at u=0.72..0.88, v=0.31)
+      const fallsBase = uvToWorld(0.80, 0.312, plateWidth, pathPosition);
       const mistPuffs = Array.from({ length: 5 }, (_, i) => {
         const mat = new THREE.MeshBasicMaterial({
           map: sharedTextures.mistPuff,
@@ -2663,7 +2523,7 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
 
       // Neighbours stopping on the bridge to watch the canal; the child waves now and then.
       if (sharedTextures.townsfolk && sharedTextures.townsfolkWave) {
-        const crest = uvToWorld(0.232, 0.452, plateWidth, pathPosition);
+        const crest = uvToWorld(0.245, 0.622, plateWidth, pathPosition);
         addPosedCritter({
           poseA: sharedTextures.townsfolk, poseB: sharedTextures.townsfolkWave,
           x: crest.x, y: crest.y, h: 0.66, aspect: 128 / 160, order: 13,
@@ -2831,36 +2691,19 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
         }
       });
 
-      // The oasis: a still pool between the dunes, date palms swaying, and a fennec fox come to drink.
-      if (sharedTextures.oasisPool && sharedTextures.palm) {
-        const pool = uvToWorld(0.61, 0.352, plateWidth, pathPosition);
-        const poolW = 4.4;
-        const poolH = poolW * (128 / 512);
-        const poolMat = new THREE.MeshBasicMaterial({
-          map: sharedTextures.oasisPool, transparent: true, depthTest: false, depthWrite: false,
-        });
-        addSceneMesh(groups.background, poolMat, pool.x, pool.y, poolW, poolH, 13);
-        const palms = [
-          { tex: sharedTextures.palmLeft, dx: -1.55, h: 2.7, amp: 0.05, phase: 0.4, order: 12 },
-          { tex: sharedTextures.palm, dx: -0.95, h: 2.05, amp: 0.045, phase: 1.9, order: 12 },
-          { tex: sharedTextures.palm, dx: 1.7, h: 2.45, amp: 0.05, phase: 3.1, order: 12 },
-        ];
-        for (const p of palms) {
-          addSwayFoliage(groups.background, p.tex, {
-            x: pool.x + p.dx, y: pool.y + 0.12 + p.h * 0.5, w: p.h * (256 / 384), h: p.h,
-            order: p.order, amp: p.amp, freq: 0.7, phase: p.phase, opacity: 0.97,
-          });
-        }
+      // The oasis: starlight glinting on the painted pool, and a fennec fox come to drink.
+      {
+        // The painting holds the pool and its palms; the game adds glints on the water and the fox.
+        const pool = uvToWorld(0.595, 0.293, plateWidth, pathPosition);
         const glints = Array.from({ length: 4 }, (_, i) => {
           const mat = new THREE.MeshBasicMaterial({
             map: sharedTextures.shimmerStreak, color: 0xc8d6ff, transparent: true, opacity: 0,
             blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false,
           });
-          const mesh = addSceneMesh(groups.background, mat, pool.x - 1.2 + i * 0.8, pool.y - 0.02 + (i % 2) * 0.08, 0.7, 0.05, 14);
+          const mesh = addSceneMesh(groups.background, mat, pool.x - 1.6 + i * 1.0, pool.y - 0.05 + (i % 2) * 0.1, 0.7, 0.05, 14);
           return { mesh, mat, phase: i * 1.6, x: mesh.position.x };
         });
-        updaters.push((time, reducedMotion, grade) => {
-          poolMat.color.copy(grade);
+        updaters.push((time, reducedMotion) => {
           for (const g of glints) {
             const pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(time * 0.6 + g.phase);
             g.mesh.position.x = g.x + (reducedMotion ? 0 : Math.sin(time * 0.2 + g.phase) * 0.15);
@@ -2870,7 +2713,7 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
         if (sharedTextures.fennecUp && sharedTextures.fennecDown) {
           addPosedCritter({
             poseA: sharedTextures.fennecDown, poseB: sharedTextures.fennecUp,
-            x: pool.x - 2.05, y: pool.y - 0.1, h: 0.52, aspect: 192 / 144, order: 15,
+            x: pool.x - 2.75, y: pool.y - 0.05, h: 0.52, aspect: 192 / 144, order: 15,
             cycle: 15, holdA: 8, rise: 0.6, offset: 2, haze: 0x7d8cb6, hazeMix: 0.1,
           });
         }
@@ -3092,7 +2935,7 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
 
       // A crane standing in the shallows by the lily pads, fishing with slow patience.
       if (sharedTextures.craneUp && sharedTextures.craneDown) {
-        const shallows = uvToWorld(0.335, 0.285, plateWidth, pathPosition);
+        const shallows = uvToWorld(0.515, 0.255, plateWidth, pathPosition);
         addPosedCritter({
           poseA: sharedTextures.craneUp, poseB: sharedTextures.craneDown,
           x: shallows.x, y: shallows.y, h: 1.35, aspect: 160 / 256, order: 15,
@@ -3105,7 +2948,7 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
 
       // A ginger cat on the garden wall, dozing, then sitting up to watch the evening.
       if (sharedTextures.catUp && sharedTextures.catDown) {
-        const wall = uvToWorld(0.215, 0.418, plateWidth, pathPosition);
+        const wall = uvToWorld(0.215, 0.432, plateWidth, pathPosition);
         addPosedCritter({
           poseA: sharedTextures.catDown, poseB: sharedTextures.catUp,
           x: wall.x, y: wall.y, h: 0.5, aspect: 160 / 128, order: 14,
@@ -3120,7 +2963,8 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
 
     // 1. Drifting sky clouds
     cloudColor.copy(cloudDay).lerp(cloudSunset, sunsetWeight).lerp(cloudNight, starlightWeight);
-    const dunesDim = activeSceneId === 'starfall-dunes' ? 0.55 : 1.0;
+    // The Starfall painting has its own soft clouds and Milky Way, so its drifting wisps stay faint.
+    const dunesDim = activeSceneId === 'starfall-dunes' ? 0.18 : 1.0;
     for (const c of clouds) {
       if (!reducedMotion) {
         c.mesh.position.x = THREE.MathUtils.euclideanModulo(c.x + time * c.speed + 18, 36) - 18;
@@ -3853,9 +3697,6 @@ export async function createWorld(canvas, initialScene) {
       mistPuff: trackResource(effectTexture(drawMistPuff, 96)),
       deerUp: trackResource(effectTexture((ctx, w, h) => drawDeer(ctx, w, h, false), 128, 96)),
       deerDown: trackResource(effectTexture((ctx, w, h) => drawDeer(ctx, w, h, true), 128, 96)),
-      palm: trackResource(effectTexture((ctx, w, h) => drawPalm(ctx, w, h, 1), 160, 240)),
-      palmLeft: trackResource(effectTexture((ctx, w, h) => drawPalm(ctx, w, h, -0.7), 160, 240)),
-      oasisPool: trackResource(effectTexture(drawOasisPool, 384, 96)),
       fennecUp: trackResource(effectTexture((ctx, w, h) => drawFennec(ctx, w, h, false), 96, 72)),
       fennecDown: trackResource(effectTexture((ctx, w, h) => drawFennec(ctx, w, h, true), 96, 72)),
       craneUp: trackResource(effectTexture((ctx, w, h) => drawCrane(ctx, w, h, false), 80, 128)),

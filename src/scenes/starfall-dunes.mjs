@@ -42,9 +42,9 @@ export const starfallDunes = Object.freeze({
     waterBand: null,
     fallsBand: null,
     glowSpots: Object.freeze([
-      Object.freeze({ u: 0.270, v: 0.498, radius: 0.042, intensity: 0.88 }),
-      Object.freeze({ u: 0.373, v: 0.494, radius: 0.042, intensity: 0.85 }),
-      Object.freeze({ u: 0.762, v: 0.291, radius: 0.055, intensity: 0.95 }),
+      Object.freeze({ u: 0.273, v: 0.443, radius: 0.04, intensity: 0.8 }),
+      Object.freeze({ u: 0.383, v: 0.481, radius: 0.04, intensity: 0.78 }),
+      Object.freeze({ u: 0.755, v: 0.286, radius: 0.05, intensity: 0.9 }),
     ]),
   }),
   landmarks: Object.freeze({

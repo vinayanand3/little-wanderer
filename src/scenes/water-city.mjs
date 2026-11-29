@@ -31,14 +31,14 @@ export const waterCity = Object.freeze({
   // Repainted for dusk: a peach-to-lavender sky, the sun low behind the domes,
   // lamplit windows and long warm reflections in the canal.
   atmosphere: Object.freeze({
-    sun: Object.freeze({ u: 0.84, v: 0.64, radius: 0.055, strength: 0.9 }),
+    sun: Object.freeze({ u: 0.928, v: 0.677, radius: 0.04, strength: 0.6 }),
     sunColor: 0xffc596,
     haze: 0xe9cbc6,
     hazeStrength: 0.12,
-    dusk: 0.8,
+    dusk: 0.35,
     warmth: 0.8,
     // Still canal water holds a near-mirror image of the houses.
-    reflections: 0.8,
+    reflections: 0.45,
     cloudShadows: false,
     framing: 0.45,
     fireflies: false,
@@ -48,28 +48,12 @@ export const waterCity = Object.freeze({
     waterBand: Object.freeze({ minY: 0.21, maxY: 0.38, softness: 0.02 }),
     fallsBand: null,
     // Window glass that lights up at dusk (centre and half extents in plate UV).
-    windows: Object.freeze([
-      Object.freeze({ u: 0.4117, v: 0.709, w: 0.0073, h: 0.039 }),
-      Object.freeze({ u: 0.462, v: 0.709, w: 0.0078, h: 0.039 }),
-      Object.freeze({ u: 0.4119, v: 0.576, w: 0.0066, h: 0.034 }),
-      Object.freeze({ u: 0.5044, v: 0.586, w: 0.0078, h: 0.028 }),
-      Object.freeze({ u: 0.5426, v: 0.472, w: 0.0147, h: 0.027 }),
-      Object.freeze({ u: 0.603, v: 0.723, w: 0.0238, h: 0.035 }),
-      Object.freeze({ u: 0.603, v: 0.591, w: 0.0238, h: 0.036 }),
-      Object.freeze({ u: 0.6323, v: 0.4745, w: 0.0117, h: 0.021 }),
-      Object.freeze({ u: 0.4093, v: 0.4685, w: 0.0064, h: 0.021 }),
-      Object.freeze({ u: 0.0178, v: 0.739, w: 0.0071, h: 0.038 }),
-      Object.freeze({ u: 0.018, v: 0.592, w: 0.0068, h: 0.037 }),
-      Object.freeze({ u: 0.1147, v: 0.73, w: 0.0033, h: 0.04 }),
-      Object.freeze({ u: 0.1352, v: 0.582, w: 0.0037, h: 0.03 }),
-      Object.freeze({ u: 0.9544, v: 0.757, w: 0.0078, h: 0.038 }),
-      Object.freeze({ u: 0.9535, v: 0.63, w: 0.0074, h: 0.042 }),
-      Object.freeze({ u: 0.9212, v: 0.746, w: 0.0033, h: 0.039 }),
-    ]),
+    // The painting already has lamplit windows, so no extra panes are lit in code.
+    windows: Object.freeze([]),
+    // Soft halos on a few of the painted lamplit windows.
     glowSpots: Object.freeze([
-      Object.freeze({ u: 0.42, v: 0.56, radius: 0.038, intensity: 0.72 }),
-      Object.freeze({ u: 0.60, v: 0.56, radius: 0.04, intensity: 0.75 }),
-      Object.freeze({ u: 0.95, v: 0.54, radius: 0.038, intensity: 0.72 }),
+      Object.freeze({ u: 0.645, v: 0.530, radius: 0.03, intensity: 0.5 }),
+      Object.freeze({ u: 0.805, v: 0.560, radius: 0.03, intensity: 0.5 }),
     ]),
   }),
   landmarks: Object.freeze({
