@@ -73,6 +73,7 @@ const plateFragment = `
   uniform float framing;
   uniform vec4 windowRects[${MAX_WINDOWS}];
   uniform float windowCount;
+  uniform float depthBlur;
   varying vec2 sceneryPosition;
 
   float band(float v, float a, float b, float softness) {
@@ -160,6 +161,22 @@ const plateFragment = `
     float u = 0.5 + (sceneryPosition.x - (1.0 - depth) * cameraShift) / max(plateWidth, 1.0);
     vec2 st = reflected(vec2(u + cloudDrift, v));
     vec3 baseColor = texture2D(painting, st).rgb;
+    // Depth of field: the far distance and the ground nearest the viewer soften,
+    // like a miniature shot with a shallow focus on the path.
+    float dof = depthBlur * (smoothstep(0.58, 0.90, v) + 0.7 * (1.0 - smoothstep(0.015, 0.075, v)));
+    if (dof > 0.02) {
+      vec2 r = vec2(0.0006, 0.0019) * dof;
+      vec3 acc = baseColor * 2.0;
+      acc += texture2D(painting, reflected(st + vec2(r.x, 0.0))).rgb;
+      acc += texture2D(painting, reflected(st - vec2(r.x, 0.0))).rgb;
+      acc += texture2D(painting, reflected(st + vec2(0.0, r.y))).rgb;
+      acc += texture2D(painting, reflected(st - vec2(0.0, r.y))).rgb;
+      acc += texture2D(painting, reflected(st + r * 0.7)).rgb;
+      acc += texture2D(painting, reflected(st - r * 0.7)).rgb;
+      acc += texture2D(painting, reflected(st + vec2(r.x, -r.y) * 0.7)).rgb;
+      acc += texture2D(painting, reflected(st + vec2(-r.x, r.y) * 0.7)).rgb;
+      baseColor = acc / 10.0;
+    }
     vec3 color = baseColor;
 
     float river = waterBand.w > 0.5 ? band(st.y, waterBand.x, waterBand.y, waterBand.z) : 0.0;
@@ -189,7 +206,7 @@ const plateFragment = `
     float dayAmount = 1.0 - starlightWeight;
 
     // Mirror the scenery above the water into it, softly rippled and fading with depth.
-    if (atmosphere.z > 0.5 && waterMask > 0.01) {
+    if (atmosphere.z > 0.01 && waterMask > 0.01) {
       float waterTop = waterBand.y;
       float below = max(waterTop - st.y, 0.0);
       float ripple = elapsed > 0.0
@@ -198,7 +215,7 @@ const plateFragment = `
       vec2 mirrorSt = reflected(vec2(st.x + ripple, waterTop + below * 1.2 + 0.006));
       vec3 mirrored = texture2D(painting, mirrorSt).rgb * vec3(0.84, 0.92, 0.95);
       float nearSurface = 1.0 - smoothstep(0.0, max(waterBand.y - waterBand.x, 0.02) * 1.1, below);
-      lit = mix(lit, mirrored * tint, waterMask * 0.5 * (0.4 + 0.6 * nearSurface));
+      lit = mix(lit, mirrored * tint, waterMask * clamp(atmosphere.z, 0.0, 0.95) * (0.4 + 0.6 * nearSurface));
     }
 
     // Seasonal repaint: turn foliage greens toward autumn amber in patches,
@@ -990,6 +1007,143 @@ function drawCat(ctx, width, height, curled) {
     ellipse(ctx, 92, 56, 2.2, 3);
     ellipse(ctx, 104, 56, 2.2, 3);
   }
+  ctx.restore();
+}
+
+// A gondolier for the Water City gondola: striped shirt, straw boater, hands forward on the oar.
+// Faces right, feet at the bottom centre.
+function drawGondolier(ctx, width, height) {
+  ctx.save();
+  ctx.scale(width / 96, height / 192);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  // Legs.
+  ctx.fillStyle = '#26252c';
+  ctx.beginPath();
+  ctx.moveTo(38, 112);
+  ctx.lineTo(34, 186);
+  ctx.lineTo(44, 186);
+  ctx.lineTo(50, 128);
+  ctx.lineTo(56, 186);
+  ctx.lineTo(66, 186);
+  ctx.lineTo(60, 112);
+  ctx.fill();
+  ctx.fillStyle = '#1a191e';
+  ellipse(ctx, 40, 187, 8, 3.5);
+  ellipse(ctx, 62, 187, 8, 3.5);
+  // Striped shirt.
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(34, 60);
+  ctx.quadraticCurveTo(48, 52, 62, 60);
+  ctx.lineTo(64, 116);
+  ctx.lineTo(34, 116);
+  ctx.closePath();
+  ctx.fillStyle = '#f1ece2';
+  ctx.fill();
+  ctx.clip();
+  ctx.fillStyle = '#2f3f6a';
+  for (let y = 62; y < 118; y += 9) ctx.fillRect(28, y, 42, 4);
+  ctx.restore();
+  ctx.fillStyle = '#7a2c2c';
+  ctx.fillRect(34, 108, 30, 6);
+  // Arms reaching forward to the oar.
+  ctx.strokeStyle = '#ece6da';
+  ctx.lineWidth = 9;
+  ctx.beginPath();
+  ctx.moveTo(58, 66);
+  ctx.quadraticCurveTo(70, 80, 80, 78);
+  ctx.moveTo(40, 68);
+  ctx.quadraticCurveTo(56, 92, 78, 90);
+  ctx.stroke();
+  ctx.fillStyle = '#d9a782';
+  ellipse(ctx, 81, 78, 4.5, 4.5);
+  ellipse(ctx, 79, 90, 4.5, 4.5);
+  // Head and boater with a red ribbon.
+  ctx.fillStyle = '#dba886';
+  ellipse(ctx, 50, 44, 11, 12);
+  ctx.fillStyle = '#3a2a20';
+  ellipse(ctx, 46, 50, 7, 5);
+  ctx.fillStyle = '#e3c27a';
+  ellipse(ctx, 50, 33, 19, 4.5);
+  ctx.fillRect(40, 22, 20, 11);
+  ctx.fillStyle = '#9b2f2f';
+  ctx.fillRect(40, 28, 20, 4);
+  ctx.restore();
+}
+
+// The long gondola oar, pivot at the top (the gondolier's hands), blade at the bottom.
+function drawOar(ctx, width, height) {
+  ctx.save();
+  ctx.scale(width / 24, height / 256);
+  ctx.fillStyle = '#6e4a2c';
+  ctx.fillRect(10, 0, 4, 214);
+  ctx.fillStyle = '#5a3a22';
+  ctx.beginPath();
+  ctx.moveTo(8, 200);
+  ctx.quadraticCurveTo(4, 236, 12, 254);
+  ctx.quadraticCurveTo(20, 236, 16, 200);
+  ctx.fill();
+  ctx.restore();
+}
+
+// Two neighbours on the bridge: a grandmother and a child. wave lifts the child's arm.
+function drawTownsfolk(ctx, width, height, wave) {
+  ctx.save();
+  ctx.scale(width / 128, height / 160);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  // Grandmother: long green skirt, rose shawl, grey bun.
+  ctx.fillStyle = '#4f6a5c';
+  ctx.beginPath();
+  ctx.moveTo(30, 86);
+  ctx.lineTo(20, 156);
+  ctx.lineTo(62, 156);
+  ctx.lineTo(54, 86);
+  ctx.fill();
+  ctx.fillStyle = '#b8656a';
+  ctx.beginPath();
+  ctx.moveTo(26, 56);
+  ctx.quadraticCurveTo(42, 48, 58, 56);
+  ctx.lineTo(60, 96);
+  ctx.quadraticCurveTo(42, 104, 24, 96);
+  ctx.fill();
+  ctx.fillStyle = '#e2b796';
+  ellipse(ctx, 42, 38, 10, 11);
+  ctx.fillStyle = '#c9c4bc';
+  ellipse(ctx, 40, 29, 11, 7);
+  ellipse(ctx, 36, 24, 5, 5);
+  ctx.fillStyle = '#e2b796';
+  ellipse(ctx, 60, 92, 4, 4);
+  // Child: blue coat, red cap, holding grandmother's hand.
+  ctx.fillStyle = '#2d3550';
+  ctx.fillRect(78, 128, 6, 28);
+  ctx.fillRect(88, 128, 6, 28);
+  ctx.fillStyle = '#4f78b0';
+  ctx.beginPath();
+  ctx.moveTo(76, 96);
+  ctx.quadraticCurveTo(86, 90, 96, 96);
+  ctx.lineTo(98, 132);
+  ctx.lineTo(74, 132);
+  ctx.fill();
+  ctx.strokeStyle = '#4f78b0';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(78, 102);
+  ctx.lineTo(64, 94);
+  if (wave) {
+    ctx.moveTo(94, 100);
+    ctx.lineTo(104, 76);
+  } else {
+    ctx.moveTo(94, 100);
+    ctx.lineTo(100, 120);
+  }
+  ctx.stroke();
+  ctx.fillStyle = '#e8bc98';
+  ellipse(ctx, wave ? 105 : 100, wave ? 72 : 123, 3.5, 3.5);
+  ellipse(ctx, 86, 82, 9, 10);
+  ctx.fillStyle = '#b8342e';
+  ellipse(ctx, 86, 74, 9.5, 5.5);
   ctx.restore();
 }
 
@@ -2409,6 +2563,36 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
         depthWrite: false,
       });
       const gondolaMesh = addSceneMesh(groups.background, gondolaMat, -3.5, 1.18, gondolaW, gondolaH, 15);
+      // A short, dim mirror of the hull on the still canal.
+      const gondolaWaterline = 0.72;
+      const reflectH = 0.2;
+      const gondolaReflMat = new THREE.MeshBasicMaterial({
+        map: sharedTextures.gondola, transparent: true, opacity: 0.26, depthTest: false, depthWrite: false,
+      });
+      const gondolaRefl = addSceneMesh(groups.background, gondolaReflMat, -3.5, gondolaWaterline - reflectH * 0.5, gondolaW, -reflectH, 14);
+      gondolaRefl.geometry = gondolaRefl.geometry.clone();
+      sceneResources.add(gondolaRefl.geometry);
+      // Only the hull (the lower 35% of the texture) is mirrored.
+      {
+        const uv = gondolaRefl.geometry.attributes.uv;
+        for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) > 0.5 ? 0.42 : 0.1);
+        uv.needsUpdate = true;
+      }
+      // The gondolier standing at the stern, rowing with a slow, even stroke.
+      const sternOx = (0.08 - 0.5) * gondolaW;
+      const deckOy = (0.40 - 0.5) * gondolaH;
+      const rowerH = 0.86;
+      const rowerW = rowerH * 0.5;
+      const rowerMat = new THREE.MeshBasicMaterial({
+        map: sharedTextures.gondolier, transparent: true, depthTest: false, depthWrite: false,
+      });
+      const rower = addSceneMesh(groups.background, rowerMat, -3.5, 1.18, rowerW, rowerH, 16);
+      const oarL = 1.15;
+      const oarMat = new THREE.MeshBasicMaterial({
+        map: sharedTextures.oar, transparent: true, depthTest: false, depthWrite: false,
+      });
+      const oar = addSceneMesh(groups.background, oarMat, -3.5, 1.18, 0.09, oarL, 15);
+      const handLocal = [(80 / 96 - 0.5) * rowerW, (1 - 84 / 192) * rowerH];
       const wakeMat = new THREE.MeshBasicMaterial({
         map: sharedTextures.shimmerStreak,
         color: 0xdff5f0,
@@ -2449,6 +2633,25 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
         gondolaMesh.position.set(gondolaX, 1.18 + bob, 0);
         gondolaMesh.rotation.z = rock;
         gondolaMat.color.copy(grade);
+        gondolaRefl.position.set(gondolaX, gondolaWaterline - reflectH * 0.5 - bob * 0.5, 0);
+        gondolaRefl.rotation.z = -rock;
+        gondolaReflMat.color.copy(grade).multiplyScalar(0.8);
+        // Rowing: lean into the stroke while the blade sweeps back through the water.
+        const stroke = reducedMotion ? 0 : Math.sin(time * (Math.PI * 2 / 3.4));
+        const lean = -0.05 * stroke + rock;
+        const feetX = gondolaX + sternOx * Math.cos(rock);
+        const feetY = 1.18 + bob + deckOy + sternOx * Math.sin(rock);
+        const c = Math.cos(lean);
+        const sn = Math.sin(lean);
+        rower.position.set(feetX - sn * rowerH * 0.5, feetY + c * rowerH * 0.5, 0);
+        rower.rotation.z = lean;
+        const handX = feetX + handLocal[0] * c - handLocal[1] * sn;
+        const handY = feetY + handLocal[0] * sn + handLocal[1] * c;
+        const oarA = -0.5 - 0.16 * stroke;
+        oar.position.set(handX + Math.sin(oarA) * oarL * 0.5, handY - Math.cos(oarA) * oarL * 0.5, 0);
+        oar.rotation.z = oarA;
+        rowerMat.color.copy(grade);
+        oarMat.color.copy(grade);
 
         wakeMesh.position.set(gondolaX - 1.35, 0.86 + bob * 0.4, 0);
         wakeMat.opacity = (reducedMotion ? 0.22 : 0.24 + 0.12 * Math.sin(time * 2.2)) * (1 - starlightWeight * 0.35);
@@ -2457,6 +2660,16 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
         const lanternGlow = 0.22 + sunsetWeight * 0.28 + starlightWeight * 0.48;
         bowHaloMat.opacity = lanternGlow * (reducedMotion ? 1 : 0.90 + 0.10 * Math.sin(time * 2.8));
       });
+
+      // Neighbours stopping on the bridge to watch the canal; the child waves now and then.
+      if (sharedTextures.townsfolk && sharedTextures.townsfolkWave) {
+        const crest = uvToWorld(0.232, 0.452, plateWidth, pathPosition);
+        addPosedCritter({
+          poseA: sharedTextures.townsfolk, poseB: sharedTextures.townsfolkWave,
+          x: crest.x, y: crest.y, h: 0.66, aspect: 128 / 160, order: 13,
+          cycle: 13, holdA: 8, rise: 0.35, offset: 3, haze: 0xe9cbc6, hazeMix: 0.16, breathe: 0.003,
+        });
+      }
 
       // A pair of ducks paddling slowly upstream along the near canal, now and then tipping up to feed.
       [
@@ -3653,6 +3866,10 @@ export async function createWorld(canvas, initialScene) {
       henDown: trackResource(effectTexture((ctx, w, h) => drawDuck(ctx, w, h, true, false), 64, 40)),
       catUp: trackResource(effectTexture((ctx, w, h) => drawCat(ctx, w, h, false), 80, 64)),
       catDown: trackResource(effectTexture((ctx, w, h) => drawCat(ctx, w, h, true), 80, 64)),
+      gondolier: trackResource(effectTexture(drawGondolier, 64, 128)),
+      oar: trackResource(effectTexture(drawOar, 16, 160)),
+      townsfolk: trackResource(effectTexture((ctx, w, h) => drawTownsfolk(ctx, w, h, false), 96, 120)),
+      townsfolkWave: trackResource(effectTexture((ctx, w, h) => drawTownsfolk(ctx, w, h, true), 96, 120)),
       shootingStar: trackResource(effectTexture(drawShootingStar, 160, 24)),
       distantBird: trackResource(effectTexture(drawDistantBird, 64, 32)),
       koi: trackResource(effectTexture(drawKoi, 96, 48)),
@@ -3722,6 +3939,7 @@ export async function createWorld(canvas, initialScene) {
       tone: { value: new THREE.Vector4(1, 1, 0, 0) },
       windowRects: { value: Array.from({ length: MAX_WINDOWS }, () => new THREE.Vector4(0, 0, 0.01, 0.01)) },
       windowCount: { value: 0 },
+      depthBlur: { value: 1 },
     };
 
     const paintingMaterial = trackResource(new THREE.ShaderMaterial({
@@ -3850,10 +4068,11 @@ export async function createWorld(canvas, initialScene) {
       uniforms.atmosphere.value.set(
         atmo?.hazeStrength ?? 0,
         atmo?.warmth ?? 0,
-        atmo?.reflections && wb ? 1 : 0,
+        atmo?.reflections && wb ? (typeof atmo.reflections === 'number' ? atmo.reflections : 0.5) : 0,
         atmo?.cloudShadows ? 1 : 0,
       );
       uniforms.framing.value = atmo?.framing ?? 0;
+      uniforms.depthBlur.value = atmo?.depthBlur ?? 1;
       uniforms.tone.value.set(atmo?.contrast ?? 1, atmo?.saturation ?? 1, atmo?.autumn ?? 0, atmo?.dusk ?? 0);
       const windows = Array.isArray(sceneDef.effects?.windows) ? sceneDef.effects.windows : [];
       uniforms.windowCount.value = Math.min(MAX_WINDOWS, windows.length);

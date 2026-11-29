@@ -37,7 +37,8 @@ export const waterCity = Object.freeze({
     hazeStrength: 0.12,
     dusk: 0.8,
     warmth: 0.8,
-    reflections: true,
+    // Still canal water holds a near-mirror image of the houses.
+    reflections: 0.8,
     cloudShadows: false,
     framing: 0.45,
     fireflies: false,
