@@ -64,6 +64,15 @@ function approach(current, target, amount) {
   return current + Math.sign(target - current) * Math.min(Math.abs(target - current), amount);
 }
 
+// Like approach, but eased at both ends: a step that starts gently, settles softly near the
+// target speed, and still lands on it exactly.
+function easedApproach(current, target, rate, dt) {
+  const gap = Math.abs(target - current);
+  const settle = Math.max(0.3, Math.min(1, gap / 0.6));
+  const start = Math.min(1, 0.45 + Math.abs(current) / 0.9);
+  return approach(current, target, rate * settle * start * dt);
+}
+
 function actor(x, scene) {
   return { x, y: groundY(x, scene), vx: 0, vy: 0, facing: 1, animation: 'idle', distance: 0 };
 }
@@ -230,7 +239,7 @@ function updateTraveler(state, scene, input, dt) {
     traveler.facing = direction;
     state.walkFacing = direction;
   }
-  traveler.vx = approach(traveler.vx, targetVelocity, (direction ? 6 : 7) * dt);
+  traveler.vx = easedApproach(traveler.vx, targetVelocity, direction ? 6 : 7, dt);
   traveler.x = clampX(traveler.x + traveler.vx * dt, scene);
   if (traveler.x === previousX && dt > 0) traveler.vx = 0;
   traveler.distance += Math.abs(traveler.x - previousX);
