@@ -35,6 +35,8 @@ export const woods = Object.freeze({
     reflections: true,
     cloudShadows: true,
     framing: 0.55,
+    autumn: 0.85,
+    contrast: 1.04,
     fireflies: true,
   }),
   effects: Object.freeze({

@@ -88,3 +88,47 @@ body.reduced-motion #entries article{transform:none}
 #prompt:not([hidden]),#mode-note:not([hidden]),#trail-hint:not([hidden]){animation:gentle-arrive .7s cubic-bezier(.33,0,.2,1) both}
 body.reduced-motion #prompt,body.reduced-motion #mode-note,body.reduced-motion #trail-hint{animation:none}
 @media (prefers-reduced-motion: reduce){#prompt,#mode-note,#trail-hint{animation:none!important}}
+
+/* Phones and tablets: hold either side (or the arrows) to walk, larger tap targets, no page gestures. */
+#game{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+dialog{touch-action:pan-y}
+.touch-walk,.rotate-hint{display:none}
+body.touch .touch-walk{display:grid;place-items:center;position:absolute;bottom:calc(env(safe-area-inset-bottom) + .9rem);width:3.4rem;height:3.4rem;padding:0;border-radius:50%;background:#201c1773;border-color:#f4d3a433;color:#f8e2bd;transition:opacity 1.6s ease}
+body.touch .touch-walk svg{width:1.5rem;height:1.5rem}
+#touch-left{left:calc(env(safe-area-inset-left) + .9rem)}
+#touch-left svg{transform:scaleX(-1)}
+#touch-right{right:calc(env(safe-area-inset-right) + .9rem)}
+#hud.hud-resting .touch-walk{opacity:.3}
+body.touch .key-bar kbd,body.touch .walk-hint{display:none}
+body.touch .key-bar{bottom:calc(env(safe-area-inset-bottom) + 1.25rem)}
+body.touch .key-bar button{padding:.55rem .8rem;font-size:.85rem}
+body.touch #prompt kbd{display:none}
+body.touch #prompt{padding:.7rem 1.1rem;font-size:.95rem}
+.rotate-hint{max-width:17rem;color:#f5dcb9;font-size:.85rem;line-height:1.45;margin:-1.1rem 0 1.3rem}
+@media (orientation:portrait){body.touch .rotate-hint{display:block}}
+@media (max-width:520px){
+  .title-copy{margin:0 1.5rem 6vh}
+  .top-bar{gap:.5rem}
+  .location{padding:.4rem .6rem}
+  .location span{font-size:1rem}
+  .icon{width:2.4rem;height:2.4rem}
+  body.touch .key-bar button{padding:.5rem .6rem;font-size:.8rem}
+  body.touch .key-bar{bottom:calc(env(safe-area-inset-bottom) + 5rem)}
+  #prompt{bottom:calc(env(safe-area-inset-bottom) + 8.4rem)}
+  #mode-note.companion-response{bottom:calc(env(safe-area-inset-bottom) + 8.4rem)}
+}
+@media (max-height:500px){
+  .top-bar{top:.55rem;left:calc(env(safe-area-inset-left) + .6rem);right:calc(env(safe-area-inset-right) + .6rem)}
+  .location{padding:.35rem .6rem;gap:.45rem}
+  .location span{font-size:.98rem}
+  .location small{font-size:.56rem}
+  .icon{width:2.3rem;height:2.3rem}
+  .key-bar{bottom:.55rem}
+  body.touch .key-bar{bottom:calc(env(safe-area-inset-bottom) + .9rem)}
+  #prompt,#mode-note.companion-response{bottom:calc(env(safe-area-inset-bottom) + 4.4rem)}
+  #mode-note{bottom:.6rem}
+  .title-copy{margin:0 0 2vh calc(env(safe-area-inset-left) + 6vw)}
+  h1{margin-bottom:1.1rem}
+  .chapter{margin-bottom:.8rem}
+  dialog{max-height:92vh;padding:1rem 1.2rem}
+}
