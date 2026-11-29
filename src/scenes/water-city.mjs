@@ -27,6 +27,18 @@ export const waterCity = Object.freeze({
     sunset: 0xffd2b3,
     starlight: 0x7b98c4,
   }),
+  // Low sun behind the domes, warm cream haze, long canal reflections.
+  atmosphere: Object.freeze({
+    sun: Object.freeze({ u: 0.84, v: 0.74, radius: 0.05, strength: 0.8 }),
+    sunColor: 0xffe2b8,
+    haze: 0xf1e3cf,
+    hazeStrength: 0.10,
+    warmth: 0.8,
+    reflections: true,
+    cloudShadows: false,
+    framing: 0.45,
+    fireflies: false,
+  }),
   effects: Object.freeze({
     ambient: 'water-city',
     waterBand: Object.freeze({ minY: 0.21, maxY: 0.38, softness: 0.02 }),

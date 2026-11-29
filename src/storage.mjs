@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   preset: 'daylight',
   reducedMotion: false,
   hideHud: false,
+  timeFlow: false,
 });
 
 function volume(value, fallback) {
@@ -31,6 +32,7 @@ export function normalizeSettings(value) {
     preset: PRESETS.includes(value?.preset) ? value.preset : DEFAULT_SETTINGS.preset,
     reducedMotion: value?.reducedMotion === true,
     hideHud: value?.hideHud === true,
+    timeFlow: value?.timeFlow === true,
   };
 }
 

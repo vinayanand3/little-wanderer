@@ -78,6 +78,12 @@ const TITLE_PAN_SPEED = 0.045;
 const HUD_IDLE_SECONDS = 5;
 let lastInputAt = 0;
 let hudResting = false;
+// The optional slow day cycle moves to the next light every few minutes and fades over about a minute.
+const TIME_FLOW_PHASE_SECONDS = 300;
+const TIME_FLOW_BLEND_RATE = 0.06;
+const TIME_FLOW_BLEND_SECONDS = 75;
+let timeFlowClock = 0;
+let slowLightUntil = -Infinity;
 
 function listen(target, event, fn) {
   target.addEventListener(event, fn, { signal: lifetime.signal });
@@ -175,12 +181,24 @@ function updateSettings() {
   persist();
 }
 function cycleLight() {
+  slowLightUntil = -Infinity;
+  timeFlowClock = 0;
   settings.preset = PRESETS[(PRESETS.indexOf(settings.preset) + 1) % PRESETS.length];
   updateSettings();
 }
 function toggleMute() {
   settings.muted = !settings.muted;
   updateSettings();
+}
+
+// Frame each postcard on the part of the painting where the memory happened.
+function postcardFraming(entry) {
+  const scene = SCENE_LIST.find((item) => item.id === entry.sceneId);
+  if (!scene?.plateAsset) return null;
+  const interaction = scene.interactions.find((item) => item.memoryId === entry.id);
+  const worldX = typeof interaction?.target === 'number' ? interaction.target : scene.spawn;
+  const u = 0.5 + worldX / (scene.plateWidth ?? 28.8);
+  return { plate: scene.plateAsset, x: Math.round(Math.min(1, Math.max(0, u)) * 1000) / 10 };
 }
 
 function showJournal() {
@@ -211,15 +229,24 @@ function showJournal() {
     locationHeading.className = 'journal-group-title';
     locationHeading.textContent = group.name;
     section.append(locationHeading);
-    for (const entry of group.items) {
+    group.items.forEach((entry, index) => {
       const article = document.createElement('article');
+      article.style.setProperty('--tilt', `${index % 2 ? 0.6 : -0.5}deg`);
+      const view = document.createElement('div');
+      view.className = 'postcard-view';
+      view.setAttribute('aria-hidden', 'true');
+      const framing = postcardFraming(entry);
+      if (framing) {
+        view.style.backgroundImage = `url("assets/${framing.plate}")`;
+        view.style.backgroundPosition = `${framing.x}% 68%`;
+      }
       const heading = document.createElement('h3');
       const body = document.createElement('p');
       heading.textContent = entry.title;
       body.textContent = entry.body;
-      article.append(heading, body);
+      article.append(view, heading, body);
       section.append(article);
-    }
+    });
     entries.append(section);
   }
 }
@@ -277,6 +304,8 @@ async function completeTrailSceneChange(sceneId, direction = 1) {
   syncUI();
   try {
     settings.preset = stepPreset(settings.preset, direction);
+    timeFlowClock = 0;
+    slowLightUntil = -Infinity;
     syncSettings();
     await applySceneChange(sceneId);
     persist();
@@ -383,6 +412,17 @@ function simulate(dt) {
   for (const action of pressed) input[action] = true;
   pressed.clear();
   const event = updateGame(game, input, dt);
+  if (settings.timeFlow) {
+    timeFlowClock += dt;
+    if (timeFlowClock >= TIME_FLOW_PHASE_SECONDS) {
+      timeFlowClock = 0;
+      slowLightUntil = time + TIME_FLOW_BLEND_SECONDS;
+      settings.preset = stepPreset(settings.preset, 1);
+      updateSettings();
+    }
+  } else {
+    timeFlowClock = 0;
+  }
   if (event.memory) {
     audio.chime();
     memoryNoticeUntil = time + 3.2;
@@ -406,7 +446,8 @@ function wakeHud() {
 }
 function render() {
   const cameraX = started ? game.cameraX : titleCameraX();
-  world.render({ ...game, cameraX, activityTime: game.activityTime, time, reducedMotion: settings.reducedMotion, preset: settings.preset });
+  const lightBlendRate = time < slowLightUntil ? TIME_FLOW_BLEND_RATE : undefined;
+  world.render({ ...game, cameraX, activityTime: game.activityTime, time, reducedMotion: settings.reducedMotion, preset: settings.preset, lightBlendRate });
   syncUI();
 }
 function frame(now) {

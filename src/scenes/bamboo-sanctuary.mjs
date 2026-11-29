@@ -27,6 +27,18 @@ export const bambooSanctuary = Object.freeze({
     sunset: 0xffd9b3,
     starlight: 0x7699b0,
   }),
+  // Light filtering down through the canopy, jade mist, a still mirrored pond.
+  atmosphere: Object.freeze({
+    sun: Object.freeze({ u: 0.56, v: 0.93, radius: 0.06, strength: 0.7 }),
+    sunColor: 0xf4ffd8,
+    haze: 0xdfeedd,
+    hazeStrength: 0.12,
+    warmth: 0.6,
+    reflections: true,
+    cloudShadows: false,
+    framing: 0.6,
+    fireflies: true,
+  }),
   effects: Object.freeze({
     ambient: 'bamboo-sanctuary',
     waterBand: Object.freeze({ minY: 0.20, maxY: 0.40, softness: 0.02 }),

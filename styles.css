@@ -1,4 +1,8 @@
-:root{color-scheme:dark;font-family:system-ui,sans-serif;color:#fff4df;background:#1b1c16;--gold:#e8be79;--cream:#fff4df;--ink:#241c12}
+@font-face{font-family:Fraunces;font-style:normal;font-weight:400;font-display:swap;src:url(assets/fonts/fraunces-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Fraunces;font-style:italic;font-weight:400;font-display:swap;src:url(assets/fonts/fraunces-latin-400-italic.woff2) format('woff2')}
+@font-face{font-family:Nunito;font-style:normal;font-weight:400;font-display:swap;src:url(assets/fonts/nunito-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Nunito;font-style:normal;font-weight:600;font-display:swap;src:url(assets/fonts/nunito-latin-600-normal.woff2) format('woff2')}
+:root{color-scheme:dark;font-family:Nunito,system-ui,sans-serif;color:#fff4df;background:#1b1c16;--gold:#e8be79;--cream:#fff4df;--ink:#241c12}
 *,*::before,*::after{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body,#game{width:100%;height:100%;margin:0;overflow:hidden}
@@ -14,10 +18,10 @@ button:hover{background:#443226f2;border-color:#f4d3a488}
 #title-screen{background:linear-gradient(90deg,#18160fe8 0%,#1b160fbc 23%,#1b160f35 52%,transparent 75%);display:flex;align-items:center}
 .title-copy{margin:0 0 4vh 7vw}
 .chapter{color:#ffd9a0;display:flex;align-items:center;gap:.6rem;text-transform:uppercase;font-size:.72rem;letter-spacing:.25em;margin-bottom:1.45rem}
-h1,h2,h3,.location span{font-family:Georgia,serif;font-weight:400}
+h1,h2,h3,.location span{font-family:Fraunces,Georgia,serif;font-weight:400}
 h1{margin:0 0 2rem;font-size:clamp(3rem,min(9vw,16vh),10rem);line-height:.78;letter-spacing:-.06em;text-shadow:0 .08em .28em #160e0766}
 h1 em{color:#f2ca84;font-weight:400}
-.primary{display:inline-flex;align-items:center;justify-content:space-between;gap:1.5em;background:#f1d5a3;color:var(--ink);padding:.75em 1em;font-weight:650}
+.primary{display:inline-flex;align-items:center;justify-content:space-between;gap:1.5em;background:#f1d5a3;color:var(--ink);padding:.75em 1em;font-weight:600}
 .primary:hover{background:#ffe6ba;border-color:#fff0da}
 .title-links{display:flex;gap:.65rem;margin-top:.85rem}
 .title-links button{background:#201c1760}
@@ -52,7 +56,7 @@ h2{font-size:2rem;margin:0;color:#f1d09a}
 #close-panel{font-size:1.15rem;line-height:1;padding:.42em .6em}
 #pause-panel,#settings-panel,#locations-panel,#location-list{display:grid;gap:.65rem}
 .location-option{display:flex;justify-content:space-between;align-items:center;gap:.75rem;width:100%;text-align:left;padding:.72rem .88rem}
-.location-option strong{font-family:Georgia,serif;font-weight:400;font-size:1.12rem;display:block;color:var(--cream)}
+.location-option strong{font-family:Fraunces,Georgia,serif;font-weight:400;font-size:1.12rem;display:block;color:var(--cream)}
 .location-option small{display:block;color:#d8c4a6;font-size:.78rem;margin-top:.16rem;line-height:1.35}
 .location-option[aria-current="true"]{border-color:var(--gold);background:#3a2c1ee6}
 .location-badge{font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);border:1px solid #e8be7966;border-radius:999px;padding:.18rem .52rem;white-space:nowrap}
@@ -62,10 +66,13 @@ summary{cursor:pointer;color:var(--gold)}
 dl{display:grid;grid-template-columns:1fr 1fr;gap:.3rem;font-size:.85rem}dd{margin:0}
 .journal-group{margin-top:1rem}
 .journal-group:first-child{margin-top:0}
-.journal-group-title{margin:0 0 .35rem;font-family:system-ui,sans-serif;font-size:.72rem;letter-spacing:.18em;text-transform:uppercase;color:#d8c4a6}
-#entries article{padding:.75rem 0;border-top:1px solid #f4d3a444}
-#entries h3{margin:0;font-size:1.22rem;color:var(--gold)}
-#entries p{margin:.45em 0 .2em;line-height:1.5;color:#eadac1}
+.journal-group-title{margin:0 0 .35rem;font-family:Nunito,system-ui,sans-serif;font-size:.72rem;letter-spacing:.18em;text-transform:uppercase;color:#d8c4a6}
+/* Memories are postcards: a painted glimpse of the place on warm paper, with the note beneath. */
+#entries article{margin:.7rem 0 1rem;padding:.55rem .55rem .8rem;background:linear-gradient(160deg,#f4e6cc,#e9d6b4);color:#3b2c1d;border-radius:.4rem;box-shadow:0 .5rem 1.4rem #0d0a0766,inset 0 0 0 1px #fff6e455;transform:rotate(var(--tilt,0deg))}
+#entries .postcard-view{height:7.2rem;border-radius:.25rem;background-color:#7b6a52;background-repeat:no-repeat;background-size:420% auto;box-shadow:inset 0 0 0 1px #3b2c1d33,inset 0 -2.5rem 2rem -1.5rem #3b2c1d55}
+#entries h3{margin:.65rem .25rem 0;font-size:1.25rem;color:#5a3a1c}
+#entries p{margin:.35em .25rem 0;line-height:1.5;color:#4a3826;font-size:.95rem}
+body.reduced-motion #entries article{transform:none}
 
 #asset-warning{position:absolute;bottom:0;left:0;padding:.4rem .65rem;background:#271e13;color:#ffe4b7;font-size:.75rem}
 

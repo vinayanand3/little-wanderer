@@ -79,3 +79,10 @@ test('malformed values are sanitized and unsafe positions are clamped', () => {
   assert.equal(normalizeSave({ version: 1, location: 'sunset-village', x: -999 }).x, -10);
   assert.deepEqual(normalizeSettings(null), DEFAULT_SETTINGS);
 });
+
+test('the slow day cycle setting defaults off and only accepts true', () => {
+  assert.equal(DEFAULT_SETTINGS.timeFlow, false);
+  assert.equal(normalizeSettings({ timeFlow: true }).timeFlow, true);
+  assert.equal(normalizeSettings({ timeFlow: 'yes' }).timeFlow, false);
+  assert.equal(normalizeSettings(undefined).timeFlow, false);
+});

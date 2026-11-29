@@ -25,6 +25,18 @@ export const starfallDunes = Object.freeze({
     sunset: 0xffd0b5,
     starlight: 0x90a8d4,
   }),
+  // Painted at night: a cool moon glow high on the right and indigo haze between the dunes.
+  atmosphere: Object.freeze({
+    sun: Object.freeze({ u: 0.78, v: 0.88, radius: 0.03, strength: 0.75 }),
+    sunColor: 0xc8d6ff,
+    haze: 0x7d8cb6,
+    hazeStrength: 0.12,
+    warmth: 0.0,
+    reflections: false,
+    cloudShadows: false,
+    framing: 0.5,
+    fireflies: false,
+  }),
   effects: Object.freeze({
     ambient: 'starfall-dunes',
     waterBand: null,

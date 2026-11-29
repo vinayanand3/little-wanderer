@@ -19,3 +19,5 @@ All scene audio and raster/shader effects are original procedural work produced 
 The supplied `references/reference.mp4`, `references/reference_2.mp4`, and extracted frames are internal visual evaluation material. Keep them outside any release package. The game loads only the original project artwork.
 
 Three.js is an MIT-licensed runtime dependency delivered from its pinned CDN URL.
+
+The interface fonts in `assets/fonts/` are served locally under the SIL Open Font License 1.1. They are Fraunces (regular and italic, by the Fraunces Project Authors) for headings and Nunito (regular and semibold, by the Nunito Project Authors) for body text. The latin subsets were taken from the Fontsource 5 npm packages on November 29, 2026, and the license texts are `OFL-Fraunces.txt` and `OFL-Nunito.txt`.

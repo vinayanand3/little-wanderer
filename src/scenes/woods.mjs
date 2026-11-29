@@ -25,6 +25,18 @@ export const woods = Object.freeze({
     sunset: 0xffd7b0,
     starlight: 0x809bc0,
   }),
+  // Late-afternoon light from the upper left, pale blue distance, mirrored river, drifting cloud shade.
+  atmosphere: Object.freeze({
+    sun: Object.freeze({ u: 0.30, v: 0.90, radius: 0.045, strength: 0.9 }),
+    sunColor: 0xfff0cf,
+    haze: 0xc9d8e4,
+    hazeStrength: 0.14,
+    warmth: 1.0,
+    reflections: true,
+    cloudShadows: true,
+    framing: 0.55,
+    fireflies: true,
+  }),
   effects: Object.freeze({
     ambient: 'woods',
     waterBand: Object.freeze({ minY: 0.182, maxY: 0.246, softness: 0.015 }),
