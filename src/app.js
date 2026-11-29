@@ -120,6 +120,7 @@ function syncSceneLabels() {
   byId('chapter-name').textContent = scene.name;
   byId('location-name').textContent = scene.name;
   canvas.setAttribute('aria-label', `Side view of ${scene.name}`);
+  syncPresetLabel();
 }
 function setMessage(message) {
   if (currentMessage === message) return;
@@ -169,8 +170,13 @@ function syncAudio() {
   audio.settings(settings);
   audio.active(started && !dialog.open && !document.hidden);
 }
+// A world can name its own light, such as Water City's evening in place of daylight.
+function syncPresetLabel() {
+  const scene = getScene(game.location);
+  byId('preset-label').textContent = scene?.presetNames?.[settings.preset] ?? presetNames[settings.preset];
+}
 function syncSettings() {
-  byId('preset-label').textContent = presetNames[settings.preset];
+  syncPresetLabel();
   document.body.classList.toggle('reduced-motion', Boolean(settings.reducedMotion));
   const mute = byId('mute');
   mute.setAttribute('aria-pressed', String(settings.muted));
