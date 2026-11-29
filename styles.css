@@ -134,8 +134,9 @@ body.touch #prompt{padding:.7rem 1.1rem;font-size:.95rem}
 }
 /* Phones: keep the prompt and action bar clear of the traveler and dog, who walk in the lower third. */
 @media (orientation:portrait) and (max-width:520px){
-  body.touch .key-bar{top:calc(env(safe-area-inset-top) + 4.4rem);bottom:auto}
-  body.touch #prompt,body.touch #mode-note.companion-response{top:calc(env(safe-area-inset-top) + 7.6rem);bottom:auto}
+  body.touch #prompt,body.touch #mode-note.companion-response{bottom:calc(env(safe-area-inset-bottom) + 1.15rem);top:auto;max-width:calc(100vw - 9.5rem);white-space:normal;text-align:center}
+  body.touch .key-bar{bottom:calc(env(safe-area-inset-bottom) + 4.3rem);top:auto}
+  body.touch .key-bar button{padding:.42rem .6rem}
 }
 @media (orientation:landscape) and (max-height:500px){
   body.touch #prompt,body.touch #mode-note.companion-response{top:calc(env(safe-area-inset-top) + .6rem);bottom:auto}
