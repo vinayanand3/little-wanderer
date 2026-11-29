@@ -68,7 +68,8 @@ async function check() {
       const distance = Math.abs((await state()).traveler.x - edge);
       await page.keyboard.down(code);
       try {
-        await step(Math.max(0, distance / 1.6 * 1000 - 200));
+        // Walking pace from src/gameplay.mjs (WALK_SPEED).
+        await step(Math.max(0, distance / 1.1 * 1000 - 200));
         for (let i = 0; i < 16 && (await state()).traveler.x !== edge; i++) await step(50);
         assert.equal((await state()).traveler.x, edge);
       } finally {
@@ -140,10 +141,11 @@ async function check() {
     // Pet companion
     await key('e');
     assert.equal((await state()).activity, 'pet');
-    await step(700);
+    // The dog first walks over to stand under her hand.
+    await step(1200);
     await capture('pet');
     assert.equal((await state()).dog.animation, 'wag');
-    await step(2500);
+    await step(2000);
     assert.deepEqual((await state()).memories, ['pet']);
     assert.equal((await state()).activity, null);
     assert.equal((await state()).dog.animation, 'happy');

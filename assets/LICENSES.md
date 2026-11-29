@@ -32,3 +32,13 @@ The supplied `references/reference.mp4`, `references/reference_2.mp4`, and extra
 Three.js is an MIT-licensed runtime dependency delivered from its pinned CDN URL.
 
 The interface fonts in `assets/fonts/` are served locally under the SIL Open Font License 1.1. They are Fraunces (regular and italic, by the Fraunces Project Authors) for headings and Nunito (regular and semibold, by the Nunito Project Authors) for body text. The latin subsets were taken from the Fontsource 5 npm packages on November 29, 2026, and the license texts are `OFL-Fraunces.txt` and `OFL-Nunito.txt`.
+
+## Character redraw (November 29, 2026)
+
+The traveler and the dog were redrawn on November 29, 2026. Vinay generated the art with AI image tools from the project's character prompt pack (felt and wool storybook style). Every file under `characters/` now comes from that art:
+- `characters/traveler/gait.webp`: a six-frame side walk in a 3×2 sheet. It uses frames 1, 2, 3, 5, 6 and 7 of the eight he supplied, because frames 4 and 8 repeated the stride pose.
+- `characters/traveler/idle.webp`, `hop.webp`, `sit.webp` and `pet.webp`: single poses. In `pet.webp` the reaching arm is bent up slightly, so her hand rests on top of the dog's head. `walk.webp` is the first walk frame.
+- `characters/dog/gait.webp`: an eight-frame trot in a 4×2 sheet. The two airborne frames were lowered to a third of their original lift.
+- `characters/dog/idle.webp`, `sit.webp`, `sniff.webp` and `happy.webp`: single poses. `walk.webp` is the first trot frame.
+
+Each image was cut out from its white background, cleaned of white fringe, scaled to a shared size and encoded to WebP. The source images, and the turnaround sheets used as references, are kept outside the repo in the project's shared files (`little-wanderer/new-art/characters/`).

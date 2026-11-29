@@ -35,6 +35,10 @@ const TRAIL_FADE_IN_SECONDS = 1.6;
 export const CAMERA_LEAD = 1.3;
 const CAMERA_LEAD_RATE = 0.9;
 const CAMERA_FOLLOW_RATE = 2.2;
+// A calm stroll: the traveler's walking pace, and the slower pace while holding the slow key.
+export const WALK_SPEED = 1.1;
+export const SLOW_WALK_SPEED = 0.55;
+const DOG_TOP_SPEED = 1.9;
 const HOP_SPEED = 2.4;
 const GRAVITY = 9.4;
 const PET_SECONDS = 2.8;
@@ -232,7 +236,7 @@ function updateTraveler(state, scene, input, dt) {
   const active = getActiveInteraction(state);
   const direction = mode === 'play' && !activity ? Math.sign(input.direction || 0) : 0;
   const grounded = traveler.y <= groundY(traveler.x, scene);
-  const targetVelocity = direction * (input.slow ? 0.8 : 1.6);
+  const targetVelocity = direction * (input.slow ? SLOW_WALK_SPEED : WALK_SPEED);
   const previousX = traveler.x;
 
   if (direction) {
@@ -270,7 +274,8 @@ function dogDestination(state, scene) {
   const stayingClose = activity === 'pet' || petResponse > 0;
   const currentSide = Math.sign(dog.x - traveler.x) || -traveler.facing;
   const trailSide = mode === 'rest' || activity || stayingClose ? currentSide : -state.walkFacing;
-  const spacing = stayingClose ? 0.59 : mode === 'rest' ? 0.83 : TRAIL;
+  // While petting, the dog stands close enough for her hand to rest on top of his head.
+  const spacing = stayingClose ? 0.5 : mode === 'rest' ? 0.83 : TRAIL;
   const target = traveler.x + trailSide * spacing;
   return target === clampX(target, scene) ? target : clampX(traveler.x - trailSide * spacing, scene);
 }
@@ -281,7 +286,7 @@ function updateDog(state, scene, dt) {
   const target = dogDestination(state, scene);
   const gap = target - dog.x;
   const settled = Math.abs(gap) < (Math.abs(dog.vx) > 0.07 ? 0.08 : 0.17);
-  const speed = settled ? 0 : Math.sign(gap) * Math.min(2.6, Math.abs(gap) * 3.4);
+  const speed = settled ? 0 : Math.sign(gap) * Math.min(DOG_TOP_SPEED, Math.abs(gap) * 3.4);
   const previousX = dog.x;
 
   dog.vx = approach(dog.vx, speed, 7.5 * dt);
@@ -291,7 +296,7 @@ function updateDog(state, scene, dt) {
   dog.distance += Math.abs(dog.x - previousX);
   if (Math.abs(dog.vx) > 0.14) {
     dog.facing = Math.sign(dog.vx);
-    dog.animation = Math.abs(dog.vx) > 1.87 ? 'trot' : 'walk';
+    dog.animation = Math.abs(dog.vx) > 1.5 ? 'trot' : 'walk';
   } else if (activity === 'pet' || petResponse > 0) {
     dog.facing = Math.sign(traveler.x - dog.x) || dog.facing;
     dog.animation = petResponse > 0 ? 'happy' : 'wag';
