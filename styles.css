@@ -6,13 +6,15 @@
 *,*::before,*::after{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body,#game{width:100%;height:100%;margin:0;overflow:hidden}
+/* Set text colour on body too: some hosts (like an in-app viewer in light mode) style body and would turn the HUD text dark. */
+body,#game{color:var(--cream);background:#1b1c16}
 canvas,#grade,#title-screen,#hud{position:absolute;inset:0;width:100%;height:100%}
 canvas{display:block;background:#1b1c16}
 #grade{pointer-events:none;background:radial-gradient(ellipse at center,transparent 52%,#160e0750 100%)}
 #loading{position:absolute;inset:0;display:grid;place-content:center;padding:2rem;text-align:center;background:#23261f}
 .symbols{position:absolute;width:0;height:0}
 svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
-button{font:inherit;color:inherit;cursor:pointer;border:1px solid #f4d3a444;background:#201c17bb;border-radius:.45rem;padding:.55rem .8rem}
+button{font:inherit;color:var(--cream);-webkit-text-fill-color:currentColor;cursor:pointer;border:1px solid #f4d3a444;background:#201c17bb;border-radius:.45rem;padding:.55rem .8rem}
 button:hover{background:#443226f2;border-color:#f4d3a488}
 :focus-visible{outline:2px solid #ffd99a;outline-offset:4px}
 #title-screen{background:linear-gradient(90deg,#18160fe8 0%,#1b160fbc 23%,#1b160f35 52%,transparent 75%);display:flex;align-items:center}
@@ -34,6 +36,7 @@ body.reduced-motion #hud .top-bar,body.reduced-motion #hud .key-bar{transition:n
 .location{display:flex;align-items:center;gap:.65rem;background:#211a12c9;border:1px solid #f4d3a444;border-radius:.55rem;padding:.55rem .78rem}
 .location svg{color:var(--gold)}
 .location span{display:block;font-size:1.2rem}
+.location span{color:var(--cream)}
 .location small{color:#f5dcb9;font-size:.64rem;letter-spacing:.13em;text-transform:uppercase}
 .quick,.key-bar{display:flex;gap:.4rem}
 .icon{height:2.6rem;width:2.6rem;padding:0}

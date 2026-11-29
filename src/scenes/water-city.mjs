@@ -140,6 +140,12 @@ export const waterCity = Object.freeze({
     chord: Object.freeze([146.83, 220.0, 277.18, 329.63]),
     chordInterval: 16,
     chordLevel: 0.017,
+    // Lo-fi band: tempo, drum feel and four bars of chords (MIDI notes, root first).
+    lofi: Object.freeze({
+      bpm: 70,
+      drums: 'full',
+      chords: Object.freeze([[50, 53, 57, 64], [55, 59, 62, 65], [48, 52, 55, 62], [57, 60, 64, 67]].map(Object.freeze)),
+    }),
   }),
 });
 

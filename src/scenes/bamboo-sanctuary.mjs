@@ -133,6 +133,12 @@ export const bambooSanctuary = Object.freeze({
     chord: Object.freeze([146.83, 196.0, 293.66, 329.63]),
     chordInterval: 15,
     chordLevel: 0.017,
+    // Lo-fi band: tempo, drum feel and four bars of chords (MIDI notes, root first).
+    lofi: Object.freeze({
+      bpm: 68,
+      drums: 'soft',
+      chords: Object.freeze([[50, 53, 57, 60], [57, 60, 64, 67], [46, 50, 53, 57], [48, 52, 55, 57]].map(Object.freeze)),
+    }),
   }),
 });
 

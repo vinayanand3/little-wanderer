@@ -166,6 +166,12 @@ export const woods = Object.freeze({
     chord: Object.freeze([130.81, 196.0, 293.66]),
     chordInterval: 15,
     chordLevel: 0.018,
+    // Lo-fi band: tempo, drum feel and four bars of chords (MIDI notes, root first).
+    lofi: Object.freeze({
+      bpm: 74,
+      drums: 'full',
+      chords: Object.freeze([[53, 57, 60, 64], [52, 55, 59, 62], [50, 53, 57, 60], [48, 52, 55, 59]].map(Object.freeze)),
+    }),
   }),
 });
 

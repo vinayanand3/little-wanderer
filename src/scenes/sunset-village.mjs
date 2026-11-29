@@ -132,6 +132,12 @@ export const sunsetVillage = Object.freeze({
     chord: Object.freeze([164.81, 196.0, 246.94, 293.66]),
     chordInterval: 16,
     chordLevel: 0.017,
+    // Lo-fi band: tempo, drum feel and four bars of chords (MIDI notes, root first).
+    lofi: Object.freeze({
+      bpm: 72,
+      drums: 'full',
+      chords: Object.freeze([[51, 55, 58, 62], [48, 51, 55, 58], [56, 60, 63, 67], [58, 63, 65, 68]].map(Object.freeze)),
+    }),
   }),
 });
 
