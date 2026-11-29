@@ -67,6 +67,7 @@ const plateFragment = `
   uniform vec3 sunColor;
   uniform vec3 hazeColor;
   uniform vec4 atmosphere;
+  uniform vec4 tone;
   uniform float framing;
   varying vec2 sceneryPosition;
 
@@ -177,12 +178,31 @@ const plateFragment = `
       lit = mix(lit, mirrored * tint, waterMask * 0.5 * (0.4 + 0.6 * nearSurface));
     }
 
+    // Seasonal repaint: turn foliage greens toward autumn amber in patches,
+    // keeping the painted texture by building the new colour from the green channel.
+    if (tone.z > 0.0) {
+      float greenDom = (lit.g - max(lit.r, lit.b)) / max(lit.g, 0.05);
+      float leafGreen = smoothstep(0.0, 0.10, greenDom);
+      float patches = valueNoise(st * vec2(22.0, 11.0)) * 0.65 + valueNoise(st * vec2(61.0, 29.0)) * 0.35;
+      float canopy = smoothstep(0.17, 0.26, st.y) * (1.0 - skyOpen);
+      float turn = tone.z * leafGreen * canopy * mix(0.55, 1.0, smoothstep(0.25, 0.7, patches));
+      vec3 gold = vec3(lit.g * 1.10, lit.g * 0.86 + lit.r * 0.04, lit.b * 0.55);
+      vec3 rust = vec3(lit.g * 1.16, lit.g * 0.62, lit.b * 0.42);
+      vec3 autumnLeaf = mix(gold, rust, smoothstep(0.55, 0.85, patches));
+      lit = mix(lit, autumnLeaf, turn);
+    }
+
     // Late-afternoon grade: soften acid greens, warm the light, lift deep shadows toward brown.
     float gradeLum = dot(lit, vec3(0.299, 0.587, 0.114));
     float greenness = clamp((lit.g - max(lit.r, lit.b)) * 5.0, 0.0, 1.0);
     lit = mix(lit, vec3(gradeLum) * vec3(1.04, 1.0, 0.9), greenness * 0.22 * dayAmount);
     lit *= mix(vec3(1.0), vec3(1.075, 1.0, 0.86), atmosphere.y * dayAmount);
     lit += vec3(0.006, 0.0035, 0.0) * (1.0 - smoothstep(0.02, 0.18, gradeLum)) * atmosphere.y * dayAmount;
+
+    // Per-world tone: a touch more contrast and colour where a plate reads washed out.
+    float toneLum = dot(lit, vec3(0.299, 0.587, 0.114));
+    lit = mix(vec3(toneLum), lit, tone.y);
+    lit = max((lit - vec3(0.42)) * tone.x + vec3(0.42), vec3(0.0));
 
     // Slow cloud shade drifting over the land on clear days.
     if (atmosphere.w > 0.5 && elapsed > 0.0) {
@@ -469,6 +489,72 @@ function seededRandom(initial = 6839) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   };
+}
+
+// Small grazing deer, painted in code for the far Woods meadow. Faces right.
+function drawDeer(ctx, width, height, headDown) {
+  ctx.save();
+  ctx.scale(width / 256, height / 192);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const shadow = ctx.createRadialGradient(124, 178, 4, 124, 178, 70);
+  shadow.addColorStop(0, 'rgba(46, 34, 18, 0.32)');
+  shadow.addColorStop(1, 'rgba(46, 34, 18, 0)');
+  ctx.fillStyle = shadow;
+  ctx.beginPath();
+  ctx.ellipse(124, 178, 72, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const legs = [[84, 4], [98, -3], [148, 3], [160, -4]];
+  for (const [x, lean] of legs) {
+    ctx.strokeStyle = '#4b301d';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(x, 104);
+    ctx.quadraticCurveTo(x + lean * 0.5, 140, x + lean, 178);
+    ctx.stroke();
+  }
+  const body = ctx.createLinearGradient(0, 70, 0, 122);
+  body.addColorStop(0, '#9a6a3e');
+  body.addColorStop(1, '#6e4728');
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.ellipse(122, 96, 56, 25, -0.04, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(222, 196, 158, 0.3)';
+  ctx.beginPath();
+  ctx.ellipse(120, 112, 38, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#efe4d2';
+  ctx.beginPath();
+  ctx.ellipse(68, 88, 9, 12, 0.3, 0, Math.PI * 2);
+  ctx.fill();
+  const neckTo = headDown ? [190, 150] : [192, 46];
+  const headAt = headDown ? [198, 162] : [204, 40];
+  const headTilt = headDown ? 1.15 : 0.32;
+  ctx.strokeStyle = '#86593a';
+  ctx.lineWidth = 19;
+  ctx.beginPath();
+  ctx.moveTo(158, 90);
+  ctx.quadraticCurveTo(headDown ? 186 : 170, headDown ? 112 : 68, neckTo[0], neckTo[1]);
+  ctx.stroke();
+  ctx.save();
+  ctx.translate(headAt[0], headAt[1]);
+  ctx.rotate(headTilt);
+  ctx.fillStyle = '#8c5e3b';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 17, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#3a2516';
+  ctx.beginPath();
+  ctx.arc(15, 2, 3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#7a4f31';
+  ctx.beginPath();
+  ctx.ellipse(-10, -11, 4, 9, -0.5, 0, Math.PI * 2);
+  ctx.ellipse(-4, -12, 4, 9, 0.1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  ctx.restore();
 }
 
 function effectTexture(paint, width = 96, height = width) {
@@ -1703,6 +1789,43 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
         }
       });
 
+      // A deer grazing far off in the meadow: head down for a while, then a slow look around.
+      if (sharedTextures.deerUp && sharedTextures.deerDown) {
+        const meadow = uvToWorld(0.47, 0.292, plateWidth, pathPosition);
+        const deerH = 0.48;
+        const deerW = deerH * (256 / 192);
+        const makeDeer = (map) => addSceneMesh(groups.background, new THREE.MeshBasicMaterial({
+          map, transparent: true, depthTest: false, depthWrite: false,
+        }), meadow.x, meadow.y + deerH * 0.5, deerW, deerH, 13);
+        const grazing = makeDeer(sharedTextures.deerDown);
+        const looking = makeDeer(sharedTextures.deerUp);
+        const deerTint = new THREE.Color();
+        const deerHaze = new THREE.Color(0xc9d8e4);
+        const deerHazed = new THREE.Color();
+        const CYCLE = 16;
+        let wander = 0;
+        updaters.push((time, reducedMotion, grade) => {
+          const phase = reducedMotion ? 0 : time % CYCLE;
+          // 0 to 10 s grazing, a 1.2 s rise, about 3.6 s looking, a 1.2 s lowering.
+          const up = phase < 10 ? 0
+            : phase < 11.2 ? (phase - 10) / 1.2
+              : phase < 14.8 ? 1
+                : 1 - (phase - 14.8) / 1.2;
+          const eased = up * up * (3 - 2 * up);
+          if (!reducedMotion) wander = Math.sin(time * 0.012) * 0.6;
+          const breathe = reducedMotion ? 0 : Math.sin(time * 0.9) * 0.004;
+          for (const mesh of [grazing, looking]) {
+            mesh.position.set(meadow.x + wander, meadow.y + deerH * (0.5 + breathe), 0);
+          }
+          deerHazed.copy(deerHaze).multiply(grade);
+          deerTint.copy(grade).lerp(deerHazed, 0.18);
+          grazing.material.color.copy(deerTint);
+          looking.material.color.copy(deerTint);
+          grazing.material.opacity = 1 - eased;
+          looking.material.opacity = eased;
+        });
+      }
+
       // Waterfall base mist & spray clouds (falls base at u=0.68..0.77, v=0.255)
       const fallsBase = uvToWorld(0.725, 0.258, plateWidth, pathPosition);
       const mistPuffs = Array.from({ length: 5 }, (_, i) => {
@@ -2884,6 +3007,8 @@ export async function createWorld(canvas, initialScene) {
       cloudWisp: trackResource(effectTexture(drawCloudWisp, 192, 96)),
       lightShaft: trackResource(effectTexture(drawLightShaft, 96, 192)),
       mistPuff: trackResource(effectTexture(drawMistPuff, 96)),
+      deerUp: trackResource(effectTexture((ctx, w, h) => drawDeer(ctx, w, h, false), 128, 96)),
+      deerDown: trackResource(effectTexture((ctx, w, h) => drawDeer(ctx, w, h, true), 128, 96)),
       shootingStar: trackResource(effectTexture(drawShootingStar, 160, 24)),
       distantBird: trackResource(effectTexture(drawDistantBird, 64, 32)),
       koi: trackResource(effectTexture(drawKoi, 96, 48)),
@@ -2950,6 +3075,7 @@ export async function createWorld(canvas, initialScene) {
       hazeColor: { value: new THREE.Color(0xc9d8e4) },
       atmosphere: { value: new THREE.Vector4(0, 0, 0, 0) },
       framing: { value: 0 },
+      tone: { value: new THREE.Vector4(1, 1, 0, 0) },
     };
 
     const paintingMaterial = trackResource(new THREE.ShaderMaterial({
@@ -3082,6 +3208,7 @@ export async function createWorld(canvas, initialScene) {
         atmo?.cloudShadows ? 1 : 0,
       );
       uniforms.framing.value = atmo?.framing ?? 0;
+      uniforms.tone.value.set(atmo?.contrast ?? 1, atmo?.saturation ?? 1, atmo?.autumn ?? 0, 0);
 
       const fb = sceneDef.effects?.fallsBand;
       if (fb) {

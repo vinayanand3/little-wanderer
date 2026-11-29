@@ -37,6 +37,8 @@ export const bambooSanctuary = Object.freeze({
     reflections: true,
     cloudShadows: false,
     framing: 0.6,
+    contrast: 1.16,
+    saturation: 1.12,
     fireflies: true,
   }),
   effects: Object.freeze({

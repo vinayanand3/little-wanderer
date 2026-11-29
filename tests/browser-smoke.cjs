@@ -489,10 +489,46 @@ async function check() {
     assert.equal(eastbound.memories.length, 17);
     checks.push('Journal across 5 worlds, modal keyboard isolation, reduced motion, settings, reload persistence, 1280x720 viewport, and bidirectional cross-world trail traversal with automatic day/night progression');
 
+    // Phone in landscape and portrait: touch arrows and holding a side of the screen walk the traveler.
+    for (const phoneViewport of [{ width: 844, height: 390 }, { width: 390, height: 844 }]) {
+      const phoneContext = await browser.newContext({ viewport: phoneViewport, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+      const page = await phoneContext.newPage();
+      page.setDefaultTimeout(10000);
+      page.on('pageerror', (error) => errors.push(`phone ${phoneViewport.width}: ${error.message}`));
+      await page.goto(url);
+      await page.waitForFunction(() => typeof window.advanceTime === 'function');
+      await page.evaluate(() => localStorage.clear());
+      await page.reload();
+      await page.waitForFunction(() => typeof window.advanceTime === 'function');
+      assert.ok(await page.evaluate(() => document.body.classList.contains('touch')));
+      await page.tap('#start');
+      await page.evaluate(() => window.advanceTime(600));
+      const phoneState = async () => JSON.parse(await page.evaluate(() => window.render_game_to_text()));
+      await page.waitForSelector('#touch-right:visible');
+      assert.ok(await page.locator('.key-bar kbd').first().isHidden());
+      const startX = (await phoneState()).traveler.x;
+      await page.dispatchEvent('#touch-right', 'pointerdown', { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: phoneViewport.width - 30, clientY: phoneViewport.height - 30 });
+      await page.evaluate(() => window.advanceTime(1200));
+      await page.dispatchEvent('#touch-right', 'pointerup', { pointerId: 7, pointerType: 'touch', isPrimary: true });
+      await page.evaluate(() => window.advanceTime(400));
+      const walkedRight = (await phoneState()).traveler.x;
+      assert.ok(walkedRight > startX + 0.8, `touch walk right moved ${walkedRight - startX}`);
+      await page.dispatchEvent('#game', 'pointerdown', { pointerId: 8, pointerType: 'touch', isPrimary: true, clientX: 20, clientY: phoneViewport.height / 2 });
+      await page.evaluate(() => window.advanceTime(800));
+      await page.dispatchEvent('#game', 'pointerup', { pointerId: 8, pointerType: 'touch', isPrimary: true });
+      await page.evaluate(() => window.advanceTime(400));
+      assert.ok((await phoneState()).traveler.x < walkedRight - 0.4, 'holding the left side walks left');
+      const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      assert.ok(pageWidth <= phoneViewport.width, `no horizontal scroll at ${phoneViewport.width}px`);
+      await page.screenshot({ path: path.join(output, `phone-${phoneViewport.width}x${phoneViewport.height}.png`) });
+      await phoneContext.close();
+    }
+    checks.push('Phone landscape and portrait: touch layout, arrow and screen-side walking, no horizontal scroll');
+
     assert.deepEqual(errors, []);
     const report = {
       chromium: browser.version(),
-      viewport: '1920 × 1080 and 1280 × 720',
+      viewport: '1920 × 1080, 1280 × 720, and phones at 844 × 390 and 390 × 844',
       renderer: gpu,
       startFrameIntervalMs: { median: frameTimes[32], p95: frameTimes[60] },
       checks,

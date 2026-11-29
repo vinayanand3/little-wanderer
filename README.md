@@ -31,11 +31,13 @@ From this directory, run `python3 -m http.server 8000` and open [localhost:8000]
 | J | Open the Memory Journal |
 | Esc | Back or pause |
 
+On a phone or tablet, hold the arrow buttons or either side of the screen to walk, and tap the prompt or the Rest, Scenic view and Light buttons. Landscape gives the widest view.
+
 Walking past the right or left edge of any trail continues seamlessly into the adjacent world and naturally advances (or steps back) the time of day across daylight, golden sunset, and starlight—or jump directly to any world from **Pause (`Esc`) → Visit Another Location**, and press `T` anytime to override the lighting. Release the key or turn around whenever you like.
 
 Choose **Settings** for music, ambience and effects levels, reduced motion, HUD visibility, and **Let time pass slowly**, which drifts from daylight to golden sunset to starlight every five minutes with a gentle minute-long fade. Audio begins after starting or continuing. Your current location, safe position, discovered memories (grouped by location in the Memory Journal), and preferences are saved in the current browser.
 
-Scenic View gently widens the frame around the traveler, and Rest Mode slowly settles the frame a little closer over about half a minute. The camera leads slightly in the walking direction, worlds dissolve into each other through a warm dusk curtain, and the HUD fades after a few quiet seconds and returns on any key or mouse movement. Reduce motion keeps the usual framing, stills clouds, water shimmer, starlight twinkle, the title-screen drift and crossfade transitions, and scales back parallax.
+Scenic View gently widens the frame around the traveler, and Rest Mode slowly settles the frame a little closer over about half a minute. The camera leads slightly in the walking direction, worlds dissolve into each other through a warm dusk curtain, and the HUD fades after a few quiet seconds and returns on any key, tap or mouse movement. Once you have walked through a world, walking alone no longer brings it back. Reduce motion keeps the usual framing, stills clouds, water shimmer, starlight twinkle, the title-screen drift and crossfade transitions, and scales back parallax.
 
 ## Verification
 

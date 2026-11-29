@@ -25,6 +25,8 @@ const prompt = byId('prompt');
 const trailCurtain = byId('trail-curtain');
 const trailHint = byId('trail-hint');
 const canvas = byId('woods');
+const gameRoot = byId('game');
+if (window.matchMedia?.('(pointer: coarse)').matches) document.body.classList.add('touch');
 const journalButton = hud.querySelector('[data-panel="journal"]');
 const saved = loadSave();
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
@@ -325,7 +327,7 @@ async function selectLocation(sceneId) {
     return;
   }
   switchingScene = true;
-  held.clear();
+  held.clear(); touchWalks.clear();
   pressed.clear();
   focusReturn = null;
   dialog.close();
@@ -370,7 +372,7 @@ function openPanel(name) {
       else control.value = settings[field];
     }
   }
-  held.clear();
+  held.clear(); touchWalks.clear();
   pressed.clear();
   if (!dialog.open) dialog.showModal();
   initialFocus.focus();
@@ -403,8 +405,8 @@ function simulate(dt) {
   if (document.hidden || dialog.open || switchingScene) return;
   time += dt;
   if (!started) return;
-  const right = held.has('KeyD') || held.has('ArrowRight');
-  const left = held.has('KeyA') || held.has('ArrowLeft');
+  const right = held.has('KeyD') || held.has('ArrowRight') || held.has('TouchRight');
+  const left = held.has('KeyA') || held.has('ArrowLeft') || held.has('TouchLeft');
   const input = {
     direction: Number(right) - Number(left),
     slow: held.has('ShiftLeft') || held.has('ShiftRight'),
@@ -459,8 +461,18 @@ function frame(now) {
   animationFrame = requestAnimationFrame(frame);
 }
 
-listen(window, 'keydown', (event) => {
+// After the first walk through a world this session, walking no longer brings the HUD back;
+// only other keys, the mouse or a tap do. Familiar places stay uncluttered.
+const walkedScenes = new Set();
+function wakeHudForWalk() {
+  if (walkedScenes.has(game.location)) return;
+  walkedScenes.add(game.location);
   wakeHud();
+}
+
+listen(window, 'keydown', (event) => {
+  if (movementKeys.has(event.code)) wakeHudForWalk();
+  else wakeHud();
   if (dialog.open || !started || switchingScene || event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.code === 'Space' && document.activeElement instanceof HTMLButtonElement) return;
   if (movementKeys.has(event.code)) {
@@ -483,11 +495,50 @@ listen(window, 'keydown', (event) => {
   }
 });
 listen(window, 'keyup', (event) => held.delete(event.code));
-listen(window, 'pointermove', wakeHud);
-listen(window, 'pointerdown', wakeHud);
-listen(window, 'blur', () => { held.clear(); pressed.clear(); });
+
+// Touch: hold anywhere on the left or right of the scene to walk that way.
+// The on-screen arrows show where to press; buttons keep their own taps.
+const touchWalks = new Map();
+function syncTouchHeld() {
+  held.delete('TouchLeft');
+  held.delete('TouchRight');
+  let direction = 0;
+  for (const value of touchWalks.values()) direction = value;
+  if (direction < 0) held.add('TouchLeft');
+  if (direction > 0) held.add('TouchRight');
+}
+function endTouchWalk(event) {
+  if (!touchWalks.delete(event.pointerId)) return;
+  syncTouchHeld();
+}
+listen(gameRoot, 'pointerdown', (event) => {
+  if (event.pointerType === 'mouse') return;
+  document.body.classList.add('touch');
+  if (!started || dialog.open || switchingScene) return;
+  const arrow = event.target.closest('.touch-walk');
+  if (!arrow && event.target.closest('button, a, input, dialog, label, summary')) return;
+  const direction = arrow ? Number(arrow.dataset.direction) : (event.clientX < window.innerWidth / 2 ? -1 : 1);
+  event.preventDefault();
+  touchWalks.set(event.pointerId, direction);
+  syncTouchHeld();
+  try {
+    gameRoot.setPointerCapture(event.pointerId);
+  } catch {
+    // A pointer that has already lifted cannot be captured; pointerup still ends the walk.
+  }
+  wakeHudForWalk();
+});
+listen(gameRoot, 'pointerup', endTouchWalk);
+listen(gameRoot, 'pointercancel', endTouchWalk);
+listen(gameRoot, 'lostpointercapture', endTouchWalk);
+listen(gameRoot, 'contextmenu', (event) => { if (document.body.classList.contains('touch')) event.preventDefault(); });
+listen(window, 'pointermove', (event) => { if (event.pointerType === 'mouse') wakeHud(); });
+listen(window, 'pointerdown', (event) => {
+  if (event.pointerType === 'mouse' || event.target.closest?.('button, dialog')) wakeHud();
+});
+listen(window, 'blur', () => { held.clear(); pressed.clear(); touchWalks.clear(); });
 listen(document, 'visibilitychange', () => {
-  held.clear();
+  held.clear(); touchWalks.clear();
   pressed.clear();
   previous = 0;
   if (document.hidden) persist();
@@ -503,7 +554,7 @@ listen(window, 'pagehide', (event) => {
   }
 });
 listen(dialog, 'close', () => {
-  held.clear();
+  held.clear(); touchWalks.clear();
   pressed.clear();
   syncAudio();
   if (switchingScene) return;

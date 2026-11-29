@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#211e16">
   <title>Little Wanderer</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232a251a'/%3E%3Cpath d='M6 25C7 11 17 7 26 6 25 18 19 26 6 25Zm0 1L22 10' stroke='%23e9bd72' stroke-width='2' fill='none'/%3E%3C/svg%3E">
@@ -26,6 +28,7 @@
       <div class="title-copy">
         <div class="chapter"><svg><use href="#leaf"/></svg> <span id="chapter-name">Whispering Woods</span></div>
         <h1 id="game-title">Little<br><em>Wanderer</em></h1>
+        <p class="rotate-hint">Turn your phone sideways for the widest view. Hold either side of the screen to walk.</p>
         <button id="start" class="primary">Start Journey <svg><use href="#arrow"/></svg></button>
         <button id="continue" class="primary" hidden>Continue Journey <svg><use href="#arrow"/></svg></button>
         <div class="title-links"><button data-panel="journal">Journal</button><button data-panel="settings">Settings</button></div>
@@ -36,7 +39,9 @@
         <div class="quick"><button id="mute" class="icon" aria-label="Mute audio" aria-pressed="false"><svg><use href="#audio"/></svg></button><button data-panel="journal" class="icon" aria-label="Open Memory Journal"><svg><use href="#book"/></svg></button><button data-panel="pause" class="icon" aria-label="Pause"><svg><use href="#menu-icon"/></svg></button></div>
       </div>
       <button id="prompt" hidden><kbd>E</kbd><span></span></button>
-      <div class="key-bar"><span><kbd>A</kbd> <kbd>D</kbd> Walk</span><button id="rest"><kbd>R</kbd> Rest</button><button id="scenic"><kbd>C</kbd> Scenic view</button><button id="lighting"><kbd>T</kbd> Light</button></div>
+      <button class="touch-walk" id="touch-left" data-direction="-1" aria-label="Walk left"><svg><use href="#arrow"/></svg></button>
+      <button class="touch-walk" id="touch-right" data-direction="1" aria-label="Walk right"><svg><use href="#arrow"/></svg></button>
+      <div class="key-bar"><span class="walk-hint"><kbd>A</kbd> <kbd>D</kbd> Walk</span><button id="rest"><kbd>R</kbd> Rest</button><button id="scenic"><kbd>C</kbd> Scenic view</button><button id="lighting"><kbd>T</kbd> Light</button></div>
     </section>
     <div id="asset-warning" role="status" hidden></div>
     <div id="mode-note" role="status" hidden></div>
