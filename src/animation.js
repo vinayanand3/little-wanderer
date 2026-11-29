@@ -1,24 +1,27 @@
 import * as THREE from "three";
 
+// [world height, horizontal anchor (0..1 across the image)] per pose. A sprite sheet adds
+// [columns, rows, frames]: frames run left to right, top to bottom, one walk cycle in all.
 const poses = {
     traveler: {
-        idle: [1.32, 0.50],
-        walk: [1.32, 0.43],
-        hop: [1.29, 0.44],
-        gait: [1.32, 0.44],
-        sit: [0.90, 0.40],
-        pet: [0.93, 0.40],
+        idle: [1.327, 0.498],
+        walk: [1.306, 0.515],
+        hop: [1.304, 0.431],
+        gait: [1.306, 0.515, 3, 2, 6],
+        sit: [0.841, 0.341],
+        pet: [0.926, 0.547],
     },
     dog: {
-        idle: [0.54, 0.50],
-        walk: [0.53, 0.50],
-        gait: [0.53, 0.50],
-        sit: [0.54, 0.53],
-        sniff: [0.47, 0.50],
+        idle: [0.546, 0.438],
+        walk: [0.525, 0.527],
+        gait: [0.525, 0.527, 4, 2, 8],
+        sit: [0.562, 0.543],
+        sniff: [0.505, 0.521],
+        happy: [0.542, 0.461],
     },
 };
 
-const optionalPoses = new Set(["traveler/hop"]);
+const optionalPoses = new Set(["traveler/hop", "dog/happy"]);
 
 const actorVertexShader = `
     varying vec2 local;
@@ -36,8 +39,8 @@ const actorFragmentShader = `
     uniform sampler2D targetPose;
     uniform vec3 sourceShape;
     uniform vec3 targetShape;
-    uniform float sourceSheet;
-    uniform float targetSheet;
+    uniform vec3 sourceGrid;
+    uniform vec3 targetGrid;
     uniform vec3 tint;
     uniform float blend;
     uniform float gait;
@@ -58,7 +61,7 @@ const actorFragmentShader = `
     uniform float warmDirX;
     varying vec2 local;
 
-    vec4 paintAt(sampler2D tex, vec3 shape, float sheet, vec2 worldOffset) {
+    vec4 paintAt(sampler2D tex, vec3 shape, vec3 grid, vec2 worldOffset) {
         vec2 point = local + worldOffset;
         float height = point.y / shape.y;
         float torso = smoothstep(0.12, 0.88, height);
@@ -91,17 +94,17 @@ const actorFragmentShader = `
             smoothstep(0.001, 0.004, 1.0 - sampleUv.y);
         vec2 clampedUv = clamp(sampleUv, vec2(0.002), vec2(0.998));
         vec2 finalUv = clampedUv;
-        if (sheet > 0.5) {
-            float frame = min(15.0, floor(gait * 16.0));
-            vec2 cell = vec2(mod(frame, 4.0), 3.0 - floor(frame / 4.0));
-            finalUv = (cell + clampedUv) * 0.25;
+        if (grid.z > 0.5) {
+            float frame = min(grid.z - 1.0, floor(gait * grid.z));
+            vec2 cell = vec2(mod(frame, grid.x), grid.y - 1.0 - floor(frame / grid.x));
+            finalUv = (cell + clampedUv) / grid.xy;
         }
         return texture2D(tex, finalUv) * inside;
     }
 
     void main() {
-        vec4 a = paintAt(sourcePose, sourceShape, sourceSheet, vec2(0.0));
-        vec4 b = paintAt(targetPose, targetShape, targetSheet, vec2(0.0));
+        vec4 a = paintAt(sourcePose, sourceShape, sourceGrid, vec2(0.0));
+        vec4 b = paintAt(targetPose, targetShape, targetGrid, vec2(0.0));
         float opacity = mix(a.a, b.a, blend);
         if (opacity < 0.009) discard;
         vec3 color = mix(a.rgb * a.a, b.rgb * b.a, blend) / opacity;
@@ -110,8 +113,8 @@ const actorFragmentShader = `
         if (rimStrength > 0.001) {
             vec2 rimStep = vec2(rimDirX * 0.026, 0.022) * targetShape.y;
             float rimNeighbor = mix(
-                paintAt(sourcePose, sourceShape, sourceSheet, rimStep).a,
-                paintAt(targetPose, targetShape, targetSheet, rimStep).a,
+                paintAt(sourcePose, sourceShape, sourceGrid, rimStep).a,
+                paintAt(targetPose, targetShape, targetGrid, rimStep).a,
                 blend
             );
             float rimEdge = clamp(opacity - rimNeighbor, 0.0, 1.0);
@@ -127,8 +130,8 @@ const actorFragmentShader = `
 
             vec2 warmStep = vec2(warmDirX * 0.028, 0.012) * targetShape.y;
             float warmNeighbor = mix(
-                paintAt(sourcePose, sourceShape, sourceSheet, warmStep).a,
-                paintAt(targetPose, targetShape, targetSheet, warmStep).a,
+                paintAt(sourcePose, sourceShape, sourceGrid, warmStep).a,
+                paintAt(targetPose, targetShape, targetGrid, warmStep).a,
                 blend
             );
             float warmEdge = smoothstep(0.05, 0.68, clamp(opacity - warmNeighbor, 0.0, 1.0));
@@ -175,7 +178,7 @@ function selectPose(animation, mode, available) {
     if (animation === "walk" || animation === "trot") return "gait";
     if (animation === "hop") return available.hop ? "hop" : "walk";
     if (animation === "wag") return "idle";
-    if (animation === "happy") return "sit";
+    if (animation === "happy") return available.happy ? "happy" : "sit";
     if (animation === "interact" && available.pet) return "pet";
     if (available[animation]) return animation;
     if (mode === "rest" || mode === "waterfall") return "sit";
@@ -198,8 +201,8 @@ function makeActor(group, artwork, species, order) {
             targetPose: { value: idle.texture },
             sourceShape: { value: idle.shape },
             targetShape: { value: idle.shape },
-            sourceSheet: { value: 0 },
-            targetSheet: { value: 0 },
+            sourceGrid: { value: idle.grid },
+            targetGrid: { value: idle.grid },
             tint: { value: new THREE.Color() },
             blend: { value: 1 },
             gait: { value: 0 },
@@ -251,18 +254,18 @@ function makeActor(group, artwork, species, order) {
             if (next !== active) {
                 u.sourcePose.value = u.targetPose.value;
                 u.sourceShape.value = u.targetShape.value;
-                u.sourceSheet.value = u.targetSheet.value;
+                u.sourceGrid.value = u.targetGrid.value;
                 u.targetPose.value = artwork[next].texture;
                 u.targetShape.value = artwork[next].shape;
-                u.targetSheet.value = Number(next === "gait");
+                u.targetGrid.value = artwork[next].grid;
                 active = next;
                 lastChange = time;
             }
             const dt = Math.min(0.05, Math.max(0, time - lastTime));
             lastTime = time;
             const walking = state.animation === "walk" || state.animation === "trot";
-            // Stance travels four times the atlas reach over a complete cycle.
-            const stride = isDog ? 4 * 48 * 0.53 / 283 : 4 * 62 * 1.32 / 505;
+            // Ground covered in one full walk cycle, measured from the planted feet in the sheets.
+            const stride = isDog ? 0.416 : 0.638;
             strideAmplitude = THREE.MathUtils.damp(strideAmplitude, walking ? 1 : 0, 18, dt);
             u.blend.value = reducedMotion ? 1 : THREE.MathUtils.smoothstep(time - lastChange, 0, 0.24);
             const gaitPhase = ((state.distance || 0) % stride) / stride;
@@ -290,7 +293,8 @@ function makeActor(group, artwork, species, order) {
             } else {
                 // Highest as one leg passes the other, lowest as a heel lands: twice per cycle.
                 const passing = 0.5 - 0.5 * Math.cos(gaitPhase * Math.PI * 4);
-                const bob = passing * strideAmplitude * height * (isDog ? 0.03 : 0.022);
+                // The drawn frames already rise and fall, so this only adds a little softness.
+                const bob = passing * strideAmplitude * height * (isDog ? 0.01 : 0.008);
                 u.bob.value = bob;
                 // Lean into the walk, a touch more while speeding up, back a little when stopping.
                 const leanTarget = (isDog ? 0.02 : 0.045) * Math.min(1, pace) + THREE.MathUtils.clamp(accel, -6, 6) * 0.006;
@@ -359,7 +363,7 @@ async function loadArtwork() {
     const artwork = { traveler: {}, dog: {} };
     const textures = [];
     const operations = Object.entries(poses).flatMap(([species, clips]) =>
-        Object.entries(clips).map(async ([name, [height, anchor]]) => {
+        Object.entries(clips).map(async ([name, [height, anchor, columns = 1, rows = 1, frames = 0]]) => {
             const key = `${species}/${name}`;
             const path = `../assets/characters/${key}.webp`;
             const url = new URL(path, import.meta.url).href;
@@ -377,10 +381,11 @@ async function loadArtwork() {
             texture.generateMipmaps = false;
             texture.minFilter = THREE.LinearFilter;
             texture.magFilter = THREE.LinearFilter;
-            const width = height * texture.image.width / texture.image.height;
+            const width = height * (texture.image.width / columns) / (texture.image.height / rows);
             artwork[species][name] = {
                 texture,
                 shape: new THREE.Vector3(width, height, anchor),
+                grid: new THREE.Vector3(columns, rows, frames),
             };
         }),
     );
