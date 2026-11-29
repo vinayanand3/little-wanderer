@@ -63,6 +63,11 @@ const plateFragment = `
   uniform vec4 glowSpots[${MAX_GLOW_SPOTS}];
   uniform float glowCount;
   uniform vec2 actorReflections;
+  uniform vec4 sunSpot;
+  uniform vec3 sunColor;
+  uniform vec3 hazeColor;
+  uniform vec4 atmosphere;
+  uniform float framing;
   varying vec2 sceneryPosition;
 
   float band(float v, float a, float b, float softness) {
@@ -77,6 +82,17 @@ const plateFragment = `
     p = fract(p * vec2(234.34, 435.345));
     p += dot(p, p + 34.23);
     return fract(p.x * p.y);
+  }
+
+  float valueNoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 w = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, w.x), mix(c, d, w.x), w.y);
   }
 
   float starLayer(vec2 uv, float scale, float threshold, float timeVal) {
@@ -146,6 +162,39 @@ const plateFragment = `
     float horizonGlow = exp(-pow((st.y - 0.52) / 0.24, 2.0));
 
     vec3 lit = color * tint;
+    float dayAmount = 1.0 - starlightWeight;
+
+    // Mirror the scenery above the water into it, softly rippled and fading with depth.
+    if (atmosphere.z > 0.5 && waterMask > 0.01) {
+      float waterTop = waterBand.y;
+      float below = max(waterTop - st.y, 0.0);
+      float ripple = elapsed > 0.0
+        ? sin(st.y * 380.0 + elapsed * 0.9) * 0.0014 + sin(st.x * 70.0 + elapsed * 0.45) * 0.0007
+        : 0.0;
+      vec2 mirrorSt = reflected(vec2(st.x + ripple, waterTop + below * 1.2 + 0.006));
+      vec3 mirrored = texture2D(painting, mirrorSt).rgb * vec3(0.84, 0.92, 0.95);
+      float nearSurface = 1.0 - smoothstep(0.0, max(waterBand.y - waterBand.x, 0.02) * 1.1, below);
+      lit = mix(lit, mirrored * tint, waterMask * 0.5 * (0.4 + 0.6 * nearSurface));
+    }
+
+    // Late-afternoon grade: soften acid greens, warm the light, lift deep shadows toward brown.
+    float gradeLum = dot(lit, vec3(0.299, 0.587, 0.114));
+    float greenness = clamp((lit.g - max(lit.r, lit.b)) * 5.0, 0.0, 1.0);
+    lit = mix(lit, vec3(gradeLum) * vec3(1.04, 1.0, 0.9), greenness * 0.22 * dayAmount);
+    lit *= mix(vec3(1.0), vec3(1.075, 1.0, 0.86), atmosphere.y * dayAmount);
+    lit += vec3(0.006, 0.0035, 0.0) * (1.0 - smoothstep(0.02, 0.18, gradeLum)) * atmosphere.y * dayAmount;
+
+    // Slow cloud shade drifting over the land on clear days.
+    if (atmosphere.w > 0.5 && elapsed > 0.0) {
+      vec2 shadeUv = vec2(st.x * 7.0 - elapsed * 0.035, st.y * 2.4 + elapsed * 0.004);
+      float shade = smoothstep(0.52, 0.82, valueNoise(shadeUv) * 0.7 + valueNoise(shadeUv * 2.3 + 5.1) * 0.3);
+      float land = (1.0 - skyOpen) * smoothstep(0.16, 0.24, st.y);
+      lit *= 1.0 - shade * land * 0.13 * dayAmount * (1.0 - sunsetWeight * 0.6);
+    }
+
+    // Aerial haze: farther bands drift toward the sky color.
+    float distant = smoothstep(0.24, 0.68, st.y) * (1.0 - skyOpen * 0.85);
+    lit = mix(lit, hazeColor * tint, distant * atmosphere.x * (1.0 - starlightWeight * 0.6));
 
     // Gentle sunlit water glints in daylight/sunset.
     if (waterMask > 0.01) {
@@ -191,17 +240,27 @@ const plateFragment = `
       float starMask = smoothstep(0.50, 0.76, st.y) * smoothstep(0.24, 0.62, baseColor.b + 0.14);
       if (starMask > 0.01) {
         vec2 starUv = vec2(st.x * 3.0, st.y);
-        float s1 = starLayer(starUv, 22.0, 0.92, elapsed);
-        float s2 = starLayer(starUv + vec2(3.7, 1.9), 44.0, 0.945, elapsed);
+        float slowTime = elapsed * 0.4;
+        float s1 = starLayer(starUv, 22.0, 0.92, slowTime);
+        float s2 = starLayer(starUv + vec2(3.7, 1.9), 44.0, 0.945, slowTime);
         vec3 starColor = mix(vec3(0.84, 0.91, 1.0), vec3(1.0, 0.95, 0.82), hash21(floor(starUv * 22.0)));
         nocturnal += starColor * (s1 * 0.85 + s2 * 0.55) * starMask;
+
+        // A faint milky way band crossing the sky, dense with tiny stars.
+        float bandCenter = 0.80 + (st.x - 0.5) * 0.24;
+        float band = exp(-pow((st.y - bandCenter) / 0.07, 2.0));
+        float dust = valueNoise(vec2(st.x * 26.0, st.y * 14.0)) * 0.6 + valueNoise(vec2(st.x * 63.0, st.y * 31.0)) * 0.4;
+        nocturnal += vec3(0.50, 0.56, 0.76) * band * smoothstep(0.30, 0.86, dust) * 0.2 * starMask;
+        nocturnal += starColor * starLayer(starUv + vec2(7.1, 2.3), 96.0, 0.88, slowTime) * band * 0.45 * starMask;
       }
 
       if (waterMask > 0.01) {
         float shimmer = elapsed > 0.0
           ? 0.78 + 0.22 * sin(st.x * 95.0 + elapsed * 0.9 + st.y * 140.0)
           : 0.86;
-        nocturnal += vec3(0.16, 0.26, 0.42) * waterMask * shimmer;
+        // Pale painted water would glare under moonlight; keep it a calm deep blue.
+        nocturnal = mix(nocturnal, nocturnal * vec3(0.66, 0.72, 0.82), waterMask);
+        nocturnal += vec3(0.08, 0.13, 0.22) * waterMask * shimmer;
       }
 
       lit = mix(lit, nocturnal, starlightWeight);
@@ -218,7 +277,7 @@ const plateFragment = `
           float dist = length(delta) / max(spot.z, 0.005);
           float core = exp(-dist * dist * 2.3);
           float halo = exp(-dist * dist * 0.42) * 0.36;
-          float pulse = elapsed > 0.0 ? (0.94 + 0.06 * sin(elapsed * 1.55 + float(i) * 2.3)) : 1.0;
+          float pulse = elapsed > 0.0 ? (0.94 + 0.06 * sin(elapsed * 0.7 + float(i) * 2.3)) : 1.0;
           warmGlow += vec3(1.0, 0.74, 0.34) * (core * 0.78 + halo) * spot.w * pulse;
 
           // Warm rippled reflection column on water directly beneath elevated glow spots.
@@ -232,6 +291,31 @@ const plateFragment = `
       }
       lit += warmGlow * glowStrength;
     }
+
+    // A visible light source: sun by day (warmer and lower-feeling at sunset), a cool moon by starlight.
+    if (sunSpot.w > 0.0) {
+      vec2 sunDelta = vec2((st.x - sunSpot.x) * 3.0, st.y - sunSpot.y);
+      float sunDist = length(sunDelta);
+      float r = max(sunSpot.z, 0.005);
+      float disc = smoothstep(r, r * 0.35, sunDist) * skyOpen;
+      float halo = exp(-sunDist * sunDist / (r * r * 16.0));
+      float veil = exp(-sunDist * sunDist / (r * r * 110.0));
+      float breathe = elapsed > 0.0 ? 0.94 + 0.06 * sin(elapsed * 0.7) : 1.0;
+      vec3 sunTone = mix(sunColor, vec3(1.0, 0.62, 0.32), sunsetWeight * 0.7);
+      float sunAmount = sunSpot.w * dayAmount * breathe;
+      lit += sunTone * (disc * 0.22 + halo * (0.08 + 0.22 * sunsetWeight) * (0.35 + 0.65 * skyOpen) + veil * (0.03 + 0.05 * sunsetWeight)) * sunAmount;
+
+      vec2 moonDelta = vec2((st.x - (1.0 - sunSpot.x)) * 3.0, st.y - 0.79);
+      float moonDist = length(moonDelta);
+      float moonDisc = smoothstep(0.022, 0.016, moonDist) * skyOpen;
+      float moonHalo = exp(-moonDist * moonDist / 0.006);
+      lit += vec3(0.78, 0.85, 1.0) * (moonDisc * 0.55 + moonHalo * 0.10) * starlightWeight;
+    }
+
+    // Darker, warmer framing below the path, like foliage between the viewer and the trail.
+    float groundLine = clamp(pathPosition * 0.8, 0.08, 0.30);
+    float frameAmount = (1.0 - smoothstep(groundLine * 0.05, groundLine * 0.78, v)) * framing;
+    lit = mix(lit, lit * vec3(0.30, 0.25, 0.22), frameAmount);
 
     gl_FragColor = vec4(lit, 1.0);
     #include <colorspace_fragment>
@@ -1197,6 +1281,24 @@ function createEffects(groups, plane, sharedTextures) {
     return { butterfly, right, left, phase: index * 1.7 };
   });
 
+  // Fireflies that wake up as the light fades (bounded pool, reused across worlds).
+  const duskFireflies = Array.from({ length: 10 }, (_, index) => {
+    const item = plane(groups.midground, sharedTextures.sparkle, 0, 0, 0.13, 0.13, 19);
+    item.material.blending = THREE.AdditiveBlending;
+    item.visible = false;
+    return {
+      item,
+      x: rng() * 28 - 14,
+      y: 0.25 + rng() * 1.9,
+      phase: rng() * Math.PI * 2,
+      drift: 0.10 + rng() * 0.12,
+      blink: 0.45 + rng() * 0.5,
+    };
+  });
+  const fireflyWarm = new THREE.Color(0xffd98a);
+  let firefliesEnabled = false;
+  let duskAmount = 0;
+
   let ambientMode = 'woods';
   let butterfliesX = -3;
   let observation = 0;
@@ -1263,6 +1365,7 @@ function createEffects(groups, plane, sharedTextures) {
   function configure(sceneDef) {
     ambientMode = sceneDef?.effects?.ambient || sceneDef?.id || 'woods';
     butterfliesX = typeof sceneDef?.effects?.butterfliesX === 'number' ? sceneDef.effects.butterfliesX : -3;
+    firefliesEnabled = Boolean(sceneDef?.atmosphere?.fireflies);
     const showButterflies = ambientMode === 'woods';
     for (const entry of butterflies) entry.butterfly.visible = showButterflies;
     configurePool(midDrift, ambientMode, false);
@@ -1307,7 +1410,23 @@ function createEffects(groups, plane, sharedTextures) {
     }
   }
 
-  function animate(time, reducedMotion, activity, dt, grade) {
+  function animateFireflies(time, reducedMotion, dt, sunsetWeight, starlightWeight) {
+    const target = firefliesEnabled && !reducedMotion ? Math.max(starlightWeight, sunsetWeight * 0.45) : 0;
+    duskAmount = THREE.MathUtils.damp(duskAmount, target, 0.8, dt);
+    for (const f of duskFireflies) {
+      f.item.visible = duskAmount > 0.01;
+      if (!f.item.visible) continue;
+      const wander = time * f.drift + f.phase;
+      f.item.position.x = f.x + Math.sin(wander) * 1.1 + Math.sin(wander * 0.37) * 0.6;
+      f.item.position.y = f.y + Math.sin(wander * 0.8 + 1.3) * 0.35;
+      const glow = Math.max(0, Math.sin(time * f.blink + f.phase));
+      f.item.material.opacity = duskAmount * 0.75 * glow * glow;
+      f.item.material.color.copy(fireflyWarm);
+    }
+  }
+
+  function animate(time, reducedMotion, activity, dt, grade, sunsetWeight = 0, starlightWeight = 0) {
+    animateFireflies(time, reducedMotion, dt, sunsetWeight, starlightWeight);
     const observing = activity === 'butterflies' || activity === 'blossoms' || activity === 'constellations';
     observation = THREE.MathUtils.damp(observation, observing && !reducedMotion ? 1 : 0, 2.8, dt);
 
@@ -1419,7 +1538,8 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
         opacity: { value: opacity },
         elapsed: { value: 0 },
         swayAmp: { value: amp },
-        swayFreq: { value: freq },
+        // Slowed toward a calm breathing pace (a 6 to 9 s cycle).
+        swayFreq: { value: freq * 0.72 },
         swayPhase: { value: phase },
         swayAnchor: { value: anchor },
         blurSoftness: { value: group === groups.near ? 1.0 : 0.45 },
@@ -1430,6 +1550,8 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
       depthTest: false,
       depthWrite: false,
     });
+    // Foliage between the viewer and the path reads darker, framing the scene.
+    material.userData.framing = group === groups.foreground || group === groups.near;
     swayMaterials.push(material);
     return addSceneMesh(group, material, x, y, flipX ? -w : w, h, order);
   }
@@ -1518,7 +1640,7 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
         ? 0.55 + 0.45 * Math.max(starlightWeight, sunsetWeight * 0.6)
         : starlightWeight * 0.85 + sunsetWeight * 0.42;
       for (const h of halos) {
-        const pulse = reducedMotion ? 1.0 : 0.90 + 0.10 * Math.sin(time * 2.1 + h.phase);
+        const pulse = reducedMotion ? 1.0 : 0.90 + 0.10 * Math.sin(time * 0.8 + h.phase);
         h.mat.opacity = h.intensity * visibility * 0.42 * pulse;
         const s = h.size * (0.96 + 0.04 * pulse);
         h.mesh.scale.set(s, s, 1);
@@ -2049,6 +2171,7 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
     for (const mat of swayMaterials) {
       mat.uniforms.elapsed.value = elapsedVal;
       mat.uniforms.tint.value.copy(grade);
+      if (mat.userData.framing) mat.uniforms.tint.value.multiplyScalar(0.7);
     }
 
     // 4. World-specific living updaters
@@ -2735,6 +2858,11 @@ export async function createWorld(canvas, initialScene) {
       glowSpots: { value: Array.from({ length: MAX_GLOW_SPOTS }, () => new THREE.Vector4(0, 0, 0.04, 0)) },
       glowCount: { value: 0 },
       actorReflections: { value: new THREE.Vector2(-7, -8) },
+      sunSpot: { value: new THREE.Vector4(0, 0, 0.04, 0) },
+      sunColor: { value: new THREE.Color(0xfff0cf) },
+      hazeColor: { value: new THREE.Color(0xc9d8e4) },
+      atmosphere: { value: new THREE.Vector4(0, 0, 0, 0) },
+      framing: { value: 0 },
     };
 
     const paintingMaterial = trackResource(new THREE.ShaderMaterial({
@@ -2853,6 +2981,19 @@ export async function createWorld(canvas, initialScene) {
       const wb = sceneDef.effects?.waterBand;
       if (wb) uniforms.waterBand.value.set(wb.minY, wb.maxY, wb.softness ?? 0.015, 1);
       else uniforms.waterBand.value.set(0, 0, 0.015, 0);
+
+      const atmo = sceneDef.atmosphere;
+      if (atmo?.sun) uniforms.sunSpot.value.set(atmo.sun.u, atmo.sun.v, atmo.sun.radius ?? 0.045, atmo.sun.strength ?? 0.8);
+      else uniforms.sunSpot.value.set(0, 0, 0.04, 0);
+      uniforms.sunColor.value.setHex(atmo?.sunColor ?? 0xfff0cf);
+      uniforms.hazeColor.value.setHex(atmo?.haze ?? 0xc9d8e4);
+      uniforms.atmosphere.value.set(
+        atmo?.hazeStrength ?? 0,
+        atmo?.warmth ?? 0,
+        atmo?.reflections && wb ? 1 : 0,
+        atmo?.cloudShadows ? 1 : 0,
+      );
+      uniforms.framing.value = atmo?.framing ?? 0;
 
       const fb = sceneDef.effects?.fallsBand;
       if (fb) {
@@ -2989,7 +3130,7 @@ export async function createWorld(canvas, initialScene) {
     ]);
     actors = loadedActors;
 
-    function render({ cameraX, time, reducedMotion, preset, traveler, dog, mode, activity, activityTime = 0 }) {
+    function render({ cameraX, time, reducedMotion, preset, traveler, dog, mode, activity, activityTime = 0, lightBlendRate = 3.8 }) {
       if (disposed) return;
       const width = Math.max(1, canvas.clientWidth);
       const height = Math.max(1, canvas.clientHeight);
@@ -3058,22 +3199,24 @@ export async function createWorld(canvas, initialScene) {
 
       uniforms.elapsed.value = reducedMotion ? 0 : time;
 
-      const blend = reducedMotion ? 1 : 1 - Math.exp(-interval * 3.8);
+      // A manual change of light settles in about a second; the optional slow day cycle takes about a minute.
+      const lightRate = Number.isFinite(lightBlendRate) && lightBlendRate > 0 ? lightBlendRate : 3.8;
+      const blend = reducedMotion ? 1 : 1 - Math.exp(-interval * lightRate);
       grade.lerp(sceneTones[preset] || sceneTones.daylight, blend);
 
       const targetSunset = preset === 'sunset' ? 1 : 0;
       const targetStarlight = preset === 'starlight' ? 1 : 0;
       uniforms.sunsetWeight.value = reducedMotion
         ? targetSunset
-        : THREE.MathUtils.damp(uniforms.sunsetWeight.value, targetSunset, 3.8, interval);
+        : THREE.MathUtils.damp(uniforms.sunsetWeight.value, targetSunset, lightRate, interval);
       uniforms.starlightWeight.value = reducedMotion
         ? targetStarlight
-        : THREE.MathUtils.damp(uniforms.starlightWeight.value, targetStarlight, 3.8, interval);
+        : THREE.MathUtils.damp(uniforms.starlightWeight.value, targetStarlight, lightRate, interval);
 
       const sunsetW = uniforms.sunsetWeight.value;
       const starlightW = uniforms.starlightWeight.value;
 
-      effects.animate(time, reducedMotion, activity, interval, grade);
+      effects.animate(time, reducedMotion, activity, interval, grade, sunsetW, starlightW);
       diorama.animate(time, reducedMotion, grade, sunsetW, starlightW, activity, traveler.x, interval);
       momentEffects.animate({ activity, activityTime, traveler, time, reducedMotion, grade });
       dustPuffs.animate({ traveler, dt: interval, reducedMotion, grade });
