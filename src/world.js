@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createActors } from './animation.js';
+import { createCaravanRig } from './caravan.js';
 import { DEFAULT_SCENE_ID, getScene } from './scenes/index.mjs';
 
 const LAYER_NAMES = ['sky', 'far', 'background', 'midground', 'gameplay', 'foreground', 'near'];
@@ -990,6 +991,16 @@ function drawCat(ctx, width, height, curled) {
     ellipse(ctx, 104, 56, 2.2, 3);
   }
   ctx.restore();
+}
+
+function effectTextureFromCanvas(surface) {
+  const texture = new THREE.CanvasTexture(surface);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.generateMipmaps = false;
+  texture.minFilter = THREE.LinearFilter;
+  return texture;
 }
 
 function effectTexture(paint, width = 96, height = width) {
@@ -2043,6 +2054,7 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
   let lastConstellationIndex = -1;
   let activeConstellationName = null;
   let caravanWorldX = null;
+  let caravanRigCache = null;
   const shaftTint = new THREE.Color(0xfff1cf);
   const cloudDay = new THREE.Color(0xfffaf0);
   const cloudSunset = new THREE.Color(0xffcca0);
@@ -2119,7 +2131,9 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
             : 1 - (phase - lookUntil) / rise;
       const eased = up * up * (3 - 2 * up);
       if (path) path(time, reducedMotion, place);
-      const lift = reducedMotion ? 0 : Math.sin(time * 0.9 + offset) * breathe;
+      // A slight rise through the change of pose, so it reads as a movement rather than a dissolve.
+      const shift = Math.sin(Math.PI * up) * 0.012;
+      const lift = (reducedMotion ? 0 : Math.sin(time * 0.9 + offset) * breathe) + shift;
       const sx = place.flip ? -w : w;
       for (const mesh of [a, b]) {
         mesh.position.set(place.x, place.y + h * (0.5 + lift), 0);
@@ -2198,8 +2212,12 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
       for (const b of birdEntries) {
         const t = reducedMotion ? 0 : time;
         const x = THREE.MathUtils.euclideanModulo(b.baseX + t * b.speed + 18, 36) - 18;
-        const y = b.baseY + Math.sin(t * 0.55 + b.phase) * 0.18;
-        const flap = reducedMotion ? 1.0 : 0.72 + 0.28 * Math.sin(t * 4.8 + b.phase);
+        let y = b.baseY + Math.sin(t * 0.55 + b.phase) * 0.18;
+        // Flap a few beats, then glide on held wings, the way small birds cross a sky.
+        const flapping = reducedMotion ? 0 : THREE.MathUtils.smoothstep(Math.sin(t * 0.7 + b.phase * 2.3), -0.1, 0.35);
+        const flap = 1 - flapping * 0.3 * (0.5 - 0.5 * Math.cos(t * 5.6 + b.phase));
+        const glideDip = (1 - flapping) * 0.06;
+        y -= glideDip;
         b.mesh.position.set(x, y, 0);
         b.mesh.scale.set(b.scale * 1.6, b.scale * flap, 1);
         b.mat.opacity = 0.52 * (1 - starlightWeight * 0.55);
@@ -2299,11 +2317,11 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
         let wander = 0;
         updaters.push((time, reducedMotion, grade) => {
           const phase = reducedMotion ? 0 : time % CYCLE;
-          // 0 to 10 s grazing, a 1.2 s rise, about 3.6 s looking, a 1.2 s lowering.
+          // 0 to 10 s grazing, a short lift of the head, about 5 s looking, then back down.
           const up = phase < 10 ? 0
-            : phase < 11.2 ? (phase - 10) / 1.2
-              : phase < 14.8 ? 1
-                : 1 - (phase - 14.8) / 1.2;
+            : phase < 10.6 ? (phase - 10) / 0.6
+              : phase < 15.4 ? 1
+                : 1 - (phase - 15.4) / 0.6;
           const eased = up * up * (3 - 2 * up);
           if (!reducedMotion) wander = Math.sin(time * 0.012) * 0.6;
           const breathe = reducedMotion ? 0 : Math.sin(time * 0.9) * 0.004;
@@ -2448,7 +2466,7 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
         if (!duck.up || !duck.down) return;
         addPosedCritter({
           poseA: duck.up, poseB: duck.down, x: 0, y: 0.6, h: 0.34, aspect: 128 / 80, order: 15,
-          cycle: 19, holdA: 13, rise: 0.8, offset: duck.offset, haze: 0xe9cbc6, hazeMix: 0.12, reflect: 0.22,
+          cycle: 19, holdA: 13, rise: 0.6, offset: duck.offset, haze: 0xe9cbc6, hazeMix: 0.12, reflect: 0.22,
           path: (time, reducedMotion, place) => {
             const t = reducedMotion ? 0 : time;
             place.x = 12.5 - THREE.MathUtils.euclideanModulo(t * 0.16 + duck.lag + 4, 27);
@@ -2475,8 +2493,24 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
           depthWrite: false,
         });
         const shadowMesh = addSceneMesh(groups.midground, shadowMat, -4.5, groundY, caravanW * 0.92, 0.22, 21);
+        // The painted caravan, cut apart and redrawn each frame so the camels really walk.
+        let rig = null;
+        try {
+          if (sharedTextures.caravan.image?.complete !== false) {
+            if (!caravanRigCache || caravanRigCache.image !== sharedTextures.caravan.image) {
+              caravanRigCache?.texture.dispose();
+              const built = createCaravanRig(sharedTextures.caravan.image);
+              const texture = trackResource(effectTextureFromCanvas(built.canvas));
+              caravanRigCache = { image: sharedTextures.caravan.image, rig: built, texture };
+            }
+            rig = caravanRigCache;
+          }
+        } catch (error) {
+          console.warn('Caravan rig unavailable, showing the still caravan.', error);
+          rig = null;
+        }
         const caravanMat = new THREE.MeshBasicMaterial({
-          map: sharedTextures.caravan,
+          map: rig ? rig.texture : sharedTextures.caravan,
           transparent: true,
           opacity: 0.96,
           depthTest: false,
@@ -2506,6 +2540,9 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
 
         let caravanX = -4.2;
         let wasWatchingCaravan = false;
+        let walked = 0;
+        let sinceDraw = 1;
+        const pxPerUnit = 960 / caravanW;
         updaters.push((time, reducedMotion, grade, starlightWeight, sunsetWeight, activity, travelerX, dt) => {
           const watching = activity === 'caravan';
           if (watching && !wasWatchingCaravan && Math.abs(caravanX - (travelerX ?? -2.5)) > 4.2) {
@@ -2513,10 +2550,29 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
           }
           wasWatchingCaravan = watching;
           if (!reducedMotion) {
-            caravanX += (watching ? 0.52 : 0.34) * (dt || 0.016);
+            const step = (watching ? 0.52 : 0.34) * (dt || 0.016);
+            caravanX += step;
+            walked += step * pxPerUnit;
             if (caravanX > 15.5) caravanX = -15.5;
           }
-          const bob = reducedMotion ? 0 : Math.abs(Math.sin(time * 2.4)) * 0.022;
+          let lanternUvNow = null;
+          if (rig) {
+            // Redraw at about 30 frames a second; the stride is slow enough that this reads smoothly.
+            sinceDraw += dt || 0.016;
+            if (sinceDraw >= 1 / 30 || reducedMotion) {
+              sinceDraw = 0;
+              lanternUvNow = rig.rig.draw(walked, reducedMotion);
+              rig.texture.needsUpdate = true;
+            }
+          }
+          if (lanternUvNow) {
+            lanternUvNow.forEach((uv, i) => {
+              if (!caravanHalos[i]) return;
+              caravanHalos[i].ox = (uv.u - 0.5) * caravanW;
+              caravanHalos[i].oy = (uv.v - 0.5) * caravanH;
+            });
+          }
+          const bob = reducedMotion || rig ? 0 : Math.abs(Math.sin(time * 2.4)) * 0.022;
           const cy = baseCenterY + bob;
           caravanWorldX = caravanX;
           caravanMesh.position.set(caravanX, cy, 0);
@@ -2602,7 +2658,7 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
           addPosedCritter({
             poseA: sharedTextures.fennecDown, poseB: sharedTextures.fennecUp,
             x: pool.x - 2.05, y: pool.y - 0.1, h: 0.52, aspect: 192 / 144, order: 15,
-            cycle: 15, holdA: 8, rise: 0.9, offset: 2, haze: 0x7d8cb6, hazeMix: 0.1,
+            cycle: 15, holdA: 8, rise: 0.6, offset: 2, haze: 0x7d8cb6, hazeMix: 0.1,
           });
         }
       }
@@ -2827,7 +2883,7 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
         addPosedCritter({
           poseA: sharedTextures.craneUp, poseB: sharedTextures.craneDown,
           x: shallows.x, y: shallows.y, h: 1.35, aspect: 160 / 256, order: 15,
-          cycle: 22, holdA: 12, rise: 1.6, offset: 4, haze: 0xd6e4d4, hazeMix: 0.28, reflect: 0.2, breathe: 0.002,
+          cycle: 22, holdA: 12, rise: 0.9, offset: 4, haze: 0xd6e4d4, hazeMix: 0.28, reflect: 0.2, breathe: 0.002,
         });
       }
     } else if (activeSceneId === 'sunset-village') {
@@ -2840,7 +2896,7 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
         addPosedCritter({
           poseA: sharedTextures.catDown, poseB: sharedTextures.catUp,
           x: wall.x, y: wall.y, h: 0.5, aspect: 160 / 128, order: 14,
-          cycle: 26, holdA: 16, rise: 1.4, offset: 6, haze: 0xe2c7be, hazeMix: 0.14,
+          cycle: 26, holdA: 16, rise: 0.8, offset: 6, haze: 0xe2c7be, hazeMix: 0.14,
         });
       }
     }
