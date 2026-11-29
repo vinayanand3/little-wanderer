@@ -44,6 +44,12 @@ const actorFragmentShader = `
     uniform float rhythm;
     uniform float breathing;
     uniform float wag;
+    uniform float bob;
+    uniform float lean;
+    uniform float headX;
+    uniform float headY;
+    uniform float hem;
+    uniform float isDog;
     uniform vec3 rimColor;
     uniform float rimStrength;
     uniform float rimDirX;
@@ -56,9 +62,20 @@ const actorFragmentShader = `
         vec2 point = local + worldOffset;
         float height = point.y / shape.y;
         float torso = smoothstep(0.12, 0.88, height);
-        float sway = cos(gait * 6.2831853) * rhythm * sheet;
-        point.x -= torso * (breathing * 0.17 + sway * 0.013);
-        point.y -= torso * (breathing + abs(sway) * 0.013);
+        // Secondary motion, as an inverse warp: the body rises over each passing step while
+        // the feet stay planted, leans into its pace, and the head and coat hem trail a little.
+        float body = smoothstep(0.06, 0.4, height);
+        point.y -= body * bob;
+        point.x -= lean * max(point.y, 0.0) * smoothstep(0.0, 0.3, height);
+        float headMask = isDog > 0.5
+            ? smoothstep(0.08, 0.3, point.x / shape.x) * smoothstep(0.5, 0.72, height)
+            : smoothstep(0.7, 0.84, height);
+        point.x -= headMask * headX;
+        point.y -= headMask * headY;
+        float hemMask = (1.0 - isDog) * smoothstep(0.2, 0.33, height) * (1.0 - smoothstep(0.4, 0.58, height));
+        point.x -= hemMask * hem;
+        point.x -= torso * breathing * 0.17;
+        point.y -= torso * breathing;
         float back = smoothstep(0.04, 0.30, -point.x);
         float tail = back * smoothstep(0.11, 0.58, height);
         point.x -= wag * tail;
@@ -189,6 +206,12 @@ function makeActor(group, artwork, species, order) {
             rhythm: { value: 0 },
             breathing: { value: 0 },
             wag: { value: 0 },
+            bob: { value: 0 },
+            lean: { value: 0 },
+            headX: { value: 0 },
+            headY: { value: 0 },
+            hem: { value: 0 },
+            isDog: { value: isDog ? 1 : 0 },
             rimColor: { value: new THREE.Color(DEFAULT_RIM_COLOR) },
             rimStrength: { value: 0 },
             rimDirX: { value: -0.7 },
@@ -206,6 +229,20 @@ function makeActor(group, artwork, species, order) {
     let lastChange = 0;
     let strideAmplitude = 0;
     let lastTime = 0;
+    let lastX = null;
+    let smoothVx = 0;
+    // Little damped springs for the parts that follow the body: they lag behind changes in
+    // speed and settle with a soft overshoot instead of snapping.
+    const spring = (stiffness, damping) => ({ x: 0, v: 0, stiffness, damping });
+    const leanSpring = spring(38, 9);
+    const headSpring = spring(70, 9);
+    const hemSpring = spring(55, 5.5);
+    const stepSpring = (sp, target, dt) => {
+        sp.v += ((target - sp.x) * sp.stiffness - sp.v * sp.damping) * dt;
+        sp.x += sp.v * dt;
+        return sp.x;
+    };
+    const idleSeed = order * 1.7;
     const u = material.uniforms;
 
     return {
@@ -227,15 +264,62 @@ function makeActor(group, artwork, species, order) {
             // Stance travels four times the atlas reach over a complete cycle.
             const stride = isDog ? 4 * 48 * 0.53 / 283 : 4 * 62 * 1.32 / 505;
             strideAmplitude = THREE.MathUtils.damp(strideAmplitude, walking ? 1 : 0, 18, dt);
-            u.blend.value = reducedMotion ? 1 : THREE.MathUtils.smoothstep(time - lastChange, 0, 0.13);
-            u.gait.value = ((state.distance || 0) % stride) / stride;
+            u.blend.value = reducedMotion ? 1 : THREE.MathUtils.smoothstep(time - lastChange, 0, 0.24);
+            const gaitPhase = ((state.distance || 0) % stride) / stride;
+            u.gait.value = gaitPhase;
             u.rhythm.value = strideAmplitude * (reducedMotion ? 0.42 : 1);
+
+            // Speed along the facing direction, smoothed, and how fast it is changing.
+            const facingNow = state.facing < 0 ? -1 : 1;
+            const rawVx = typeof state.vx === "number"
+                ? state.vx
+                : (lastX === null || dt <= 0 ? 0 : (state.x - lastX) / dt);
+            lastX = state.x;
+            const previousVx = smoothVx;
+            smoothVx = THREE.MathUtils.damp(smoothVx, rawVx * facingNow, 12, dt);
+            const accel = dt > 0 ? (smoothVx - previousVx) / dt : 0;
+            const pace = THREE.MathUtils.clamp(Math.abs(smoothVx) / (isDog ? 2.2 : 1.6), 0, 1.2);
+            const height = isDog ? 0.53 : 1.32;
+
+            if (reducedMotion || dt <= 0) {
+                u.bob.value = 0;
+                u.lean.value = 0;
+                u.headX.value = 0;
+                u.headY.value = 0;
+                u.hem.value = 0;
+            } else {
+                // Highest as one leg passes the other, lowest as a heel lands: twice per cycle.
+                const passing = 0.5 - 0.5 * Math.cos(gaitPhase * Math.PI * 4);
+                const bob = passing * strideAmplitude * height * (isDog ? 0.03 : 0.022);
+                u.bob.value = bob;
+                // Lean into the walk, a touch more while speeding up, back a little when stopping.
+                const leanTarget = (isDog ? 0.02 : 0.045) * Math.min(1, pace) + THREE.MathUtils.clamp(accel, -6, 6) * 0.006;
+                u.lean.value = stepSpring(leanSpring, leanTarget, dt);
+                // The head rides slightly behind the body's rise and nods with the steps.
+                const lagPhase = 0.5 - 0.5 * Math.cos((gaitPhase - 0.06) * Math.PI * 4);
+                const headTargetX = -THREE.MathUtils.clamp(accel, -6, 6) * height * 0.004;
+                u.headX.value = stepSpring(headSpring, headTargetX, dt);
+                u.headY.value = (lagPhase - passing) * strideAmplitude * height * 0.012;
+                // The coat hem swings with each stride and trails when the pace changes.
+                const hemTarget = -THREE.MathUtils.clamp(accel, -6, 6) * 0.012
+                    + Math.sin(gaitPhase * Math.PI * 4) * strideAmplitude * 0.012;
+                u.hem.value = stepSpring(hemSpring, hemTarget, dt);
+                // Standing still: an occasional, slow weight shift and a small glance.
+                if (!walking && strideAmplitude < 0.05) {
+                    const drift = Math.sin(time * 0.37 + idleSeed) * Math.sin(time * 0.13 + idleSeed * 2.1);
+                    u.lean.value += drift * (isDog ? 0.004 : 0.008);
+                    u.headX.value += Math.max(0, Math.sin(time * 0.21 + idleSeed)) ** 6 * height * (isDog ? 0.02 : 0.012);
+                }
+            }
             // A slow, calm breath (about 5 s per cycle).
             u.breathing.value = reducedMotion ? 0 : Math.sin(time * 1.25 + order) * 0.008;
             const wagging = state.animation === "wag" || state.animation === "happy";
-            u.wag.value = isDog && !reducedMotion && !walking
-                ? Math.sin(time * (wagging ? 13 : 6)) * (wagging ? 0.10 : 0.027)
-                : 0;
+            // The tail keeps a relaxed swing while trotting, in time with the steps.
+            u.wag.value = !isDog || reducedMotion
+                ? 0
+                : walking
+                    ? Math.sin(gaitPhase * Math.PI * 4) * 0.035
+                    : Math.sin(time * (wagging ? 13 : 6)) * (wagging ? 0.10 : 0.027);
             if (tint !== undefined && tint !== null) u.tint.value.set(tint);
 
             const facingSign = state.facing < 0 ? -1 : 1;
