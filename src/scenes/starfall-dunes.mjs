@@ -1,11 +1,11 @@
 const PARALLAX = Object.freeze({
-  sky: 0.80,
-  far: 0.84,
-  background: 0.90,
-  midground: 0.95,
+  sky: 0.60,
+  far: 0.70,
+  background: 0.82,
+  midground: 0.92,
   gameplay: 1.00,
-  foreground: 1.04,
-  near: 1.08,
+  foreground: 1.10,
+  near: 1.18,
 });
 
 export const starfallDunes = Object.freeze({

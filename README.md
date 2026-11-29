@@ -35,7 +35,7 @@ Walking past the right or left edge of any trail continues seamlessly into the a
 
 Choose **Settings** for music, ambience and effects levels, reduced motion, and HUD visibility. Audio begins after starting or continuing. Your current location, safe position, discovered memories (grouped by location in the Memory Journal), and preferences are saved in the current browser.
 
-Scenic View gently widens the frame around the traveler. Reduce motion keeps the usual framing, stills clouds, water shimmer, starlight twinkle, and crossfade transitions, and scales back parallax.
+Scenic View gently widens the frame around the traveler, and Rest Mode slowly settles the frame a little closer over about half a minute. The camera leads slightly in the walking direction, worlds dissolve into each other through a warm dusk curtain, and the HUD fades after a few quiet seconds and returns on any key or mouse movement. Reduce motion keeps the usual framing, stills clouds, water shimmer, starlight twinkle, the title-screen drift and crossfade transitions, and scales back parallax.
 
 ## Verification
 
