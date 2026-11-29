@@ -274,7 +274,8 @@ function dogDestination(state, scene) {
   const stayingClose = activity === 'pet' || petResponse > 0;
   const currentSide = Math.sign(dog.x - traveler.x) || -traveler.facing;
   const trailSide = mode === 'rest' || activity || stayingClose ? currentSide : -state.walkFacing;
-  const spacing = stayingClose ? 0.59 : mode === 'rest' ? 0.83 : TRAIL;
+  // While petting, the dog stands close enough for her hand to rest on top of his head.
+  const spacing = stayingClose ? 0.37 : mode === 'rest' ? 0.83 : TRAIL;
   const target = traveler.x + trailSide * spacing;
   return target === clampX(target, scene) ? target : clampX(traveler.x - trailSide * spacing, scene);
 }

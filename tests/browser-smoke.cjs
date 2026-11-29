@@ -141,10 +141,11 @@ async function check() {
     // Pet companion
     await key('e');
     assert.equal((await state()).activity, 'pet');
-    await step(700);
+    // The dog first walks over to stand under her hand.
+    await step(1200);
     await capture('pet');
     assert.equal((await state()).dog.animation, 'wag');
-    await step(2500);
+    await step(2000);
     assert.deepEqual((await state()).memories, ['pet']);
     assert.equal((await state()).activity, null);
     assert.equal((await state()).dog.animation, 'happy');

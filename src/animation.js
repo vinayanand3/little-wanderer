@@ -418,8 +418,9 @@ export async function createActors(scene) {
         group.removeFromParent();
     };
     try {
-        travelerActor = makeActor(group, artwork.traveler, "traveler", 51);
-        dogActor = makeActor(group, artwork.dog, "dog", 52);
+        // The traveler draws over the dog, so her hand rests on his head while petting.
+        travelerActor = makeActor(group, artwork.traveler, "traveler", 52);
+        dogActor = makeActor(group, artwork.dog, "dog", 51);
     } catch (error) {
         dispose();
         throw error;
