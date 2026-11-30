@@ -30,6 +30,9 @@ const restSettleRate = 0.11;
 const restReturnRate = 1.4;
 const plateHeightSpan = normalCameraHeight * 1.045;
 
+// Where the Water City street musician sits on the Water City plate: under the arcade across the canal.
+const MUSICIAN_UV = Object.freeze({ u: 0.745, v: 0.452 });
+
 function uvToWorld(u, v, plateWidth = 28.8, pathPosition = 0.19) {
   const groundV = THREE.MathUtils.clamp(pathPosition * 0.8, 0.08, 0.30);
   const x = (u - 0.5) * plateWidth;
@@ -1007,6 +1010,246 @@ function drawTownsfolk(ctx, width, height, wave) {
   ctx.restore();
 }
 
+// A plump quay pigeon, facing right. pecking dips the head to the stones.
+function drawPigeon(ctx, width, height, pecking) {
+  ctx.save();
+  ctx.scale(width / 128, height / 96);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  // Legs.
+  ctx.strokeStyle = '#b8574c';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(60, 74); ctx.lineTo(58, 90); ctx.moveTo(70, 74); ctx.lineTo(72, 90);
+  ctx.moveTo(52, 90); ctx.lineTo(64, 90); ctx.moveTo(66, 90); ctx.lineTo(78, 90);
+  ctx.stroke();
+  // Tail.
+  ctx.fillStyle = '#4c535d';
+  ctx.beginPath();
+  ctx.moveTo(34, 56); ctx.lineTo(6, 66); ctx.lineTo(10, 74); ctx.lineTo(40, 68);
+  ctx.fill();
+  // Body.
+  const body = ctx.createLinearGradient(0, 40, 0, 80);
+  body.addColorStop(0, '#a6aeb8');
+  body.addColorStop(1, '#727a86');
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.moveTo(30, 60);
+  ctx.quadraticCurveTo(40, 38, 72, 40);
+  ctx.quadraticCurveTo(96, 44, 94, 62);
+  ctx.quadraticCurveTo(86, 80, 60, 78);
+  ctx.quadraticCurveTo(38, 76, 30, 60);
+  ctx.fill();
+  // Folded wing with two dark bars.
+  ctx.fillStyle = '#8b939e';
+  ellipse(ctx, 56, 56, 22, 11, -0.12);
+  ctx.strokeStyle = '#3d434b';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(44, 54); ctx.lineTo(60, 52);
+  ctx.moveTo(46, 61); ctx.lineTo(62, 59);
+  ctx.stroke();
+  // Neck and head: up and alert, or dipped to the ground.
+  const hx = pecking ? 104 : 92;
+  const hy = pecking ? 74 : 26;
+  const neck = ctx.createLinearGradient(80, 40, hx, hy);
+  neck.addColorStop(0, '#6e8f7a');
+  neck.addColorStop(0.5, '#8a6f96');
+  neck.addColorStop(1, '#8e96a2');
+  ctx.fillStyle = neck;
+  ctx.beginPath();
+  ctx.moveTo(78, 44);
+  ctx.quadraticCurveTo(pecking ? 100 : 82, pecking ? 50 : 30, hx - 6, hy);
+  ctx.lineTo(hx + 6, hy + 4);
+  ctx.quadraticCurveTo(pecking ? 104 : 96, pecking ? 58 : 44, 94, 58);
+  ctx.fill();
+  ctx.fillStyle = '#8e96a2';
+  ellipse(ctx, hx, hy, 9, 8);
+  // Beak with its pale cere, and the orange eye.
+  ctx.fillStyle = '#33302e';
+  ctx.beginPath();
+  ctx.moveTo(hx + 7, hy - 1); ctx.lineTo(hx + 16, hy + (pecking ? 5 : 2)); ctx.lineTo(hx + 7, hy + 3);
+  ctx.fill();
+  ctx.fillStyle = '#e8e4dc';
+  ellipse(ctx, hx + 8, hy - 1, 2.5, 1.6);
+  ctx.fillStyle = '#e07a2c';
+  ellipse(ctx, hx + 2, hy - 2, 2.6, 2.6);
+  ctx.fillStyle = '#1b1714';
+  ellipse(ctx, hx + 2.4, hy - 2, 1.2, 1.2);
+  ctx.restore();
+}
+
+// A fluffy fledgling sitting on the path, facing right. hop raises it with wings half open.
+function drawFledgling(ctx, width, height, hop) {
+  ctx.save();
+  ctx.scale(width / 96, height / 80);
+  ctx.lineCap = 'round';
+  const lift = hop ? -8 : 0;
+  if (!hop) {
+    ctx.strokeStyle = '#8a6a52';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(44, 66); ctx.lineTo(42, 76); ctx.moveTo(54, 66); ctx.lineTo(56, 76);
+    ctx.stroke();
+  }
+  // Stubby tail.
+  ctx.fillStyle = '#6b4a32';
+  ctx.beginPath();
+  ctx.moveTo(26, 52 + lift); ctx.lineTo(10, 58 + lift); ctx.lineTo(14, 64 + lift); ctx.lineTo(30, 60 + lift);
+  ctx.fill();
+  // Round downy body with a speckled buff breast.
+  const body = ctx.createRadialGradient(46, 46 + lift, 4, 46, 50 + lift, 26);
+  body.addColorStop(0, '#9a7250');
+  body.addColorStop(1, '#6f4d34');
+  ctx.fillStyle = body;
+  ellipse(ctx, 46, 52 + lift, 22, 17);
+  ctx.fillStyle = '#e8c89a';
+  ellipse(ctx, 58, 56 + lift, 11, 11);
+  ctx.fillStyle = '#9c6f48';
+  for (const [sx, sy] of [[55, 52], [60, 56], [56, 60], [62, 61], [52, 57]]) ellipse(ctx, sx, sy + lift, 1.4, 1.8);
+  // Wing: folded, or half open for the hop.
+  ctx.fillStyle = '#5a3d29';
+  if (hop) {
+    ctx.beginPath();
+    ctx.moveTo(38, 46 + lift); ctx.quadraticCurveTo(24, 26 + lift, 14, 32 + lift); ctx.quadraticCurveTo(26, 46 + lift, 40, 54 + lift);
+    ctx.fill();
+  } else {
+    ellipse(ctx, 40, 52, 13, 8, -0.2);
+  }
+  // Big head with downy tufts, a yellow gape and a bright eye.
+  ctx.fillStyle = '#7d5a3e';
+  ellipse(ctx, 64, 32 + lift, 13, 12);
+  ctx.strokeStyle = '#a07a58';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(60, 21 + lift); ctx.lineTo(57, 15 + lift); ctx.moveTo(65, 20 + lift); ctx.lineTo(66, 13 + lift);
+  ctx.stroke();
+  ctx.fillStyle = '#f2c84a';
+  ctx.beginPath();
+  ctx.moveTo(74, 31 + lift); ctx.lineTo(84, 34 + lift); ctx.lineTo(74, 37 + lift);
+  ctx.fill();
+  ctx.fillStyle = '#1b1612';
+  ellipse(ctx, 69, 29 + lift, 2.4, 2.6);
+  ctx.fillStyle = '#ffffff';
+  ellipse(ctx, 69.8, 28 + lift, 0.8, 0.8);
+  ctx.restore();
+}
+
+// A street musician seated on a crate with a guitar, facing right, his open case before him.
+// strumDown moves the strumming hand down across the strings.
+function drawStreetMusician(ctx, width, height, strumDown) {
+  ctx.save();
+  ctx.scale(width / 192, height / 256);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const outline = '#2a1a12';
+  // Open guitar case on the stones, with a few coins.
+  ctx.fillStyle = '#3b2418';
+  ctx.beginPath();
+  ctx.roundRect(112, 236, 74, 14, 6);
+  ctx.fill();
+  ctx.fillStyle = '#7a2f3a';
+  ctx.beginPath();
+  ctx.roundRect(116, 238, 66, 9, 4);
+  ctx.fill();
+  ctx.fillStyle = '#f0c75a';
+  for (const [cx, cy] of [[132, 242], [146, 241], [160, 243], [151, 244]]) ellipse(ctx, cx, cy, 3, 2);
+  // Wooden crate seat.
+  const crate = ctx.createLinearGradient(0, 176, 0, 252);
+  crate.addColorStop(0, '#a5784a');
+  crate.addColorStop(1, '#6e4a2c');
+  ctx.fillStyle = crate;
+  ctx.fillRect(30, 178, 64, 74);
+  ctx.strokeStyle = '#4c3220';
+  ctx.lineWidth = 2;
+  for (const y of [196, 214, 232]) { ctx.beginPath(); ctx.moveTo(30, y); ctx.lineTo(94, y); ctx.stroke(); }
+  ctx.strokeRect(30, 178, 64, 74);
+  // Trousers: thigh forward along the crate top, shin down to a boot.
+  ctx.fillStyle = '#4a3a30';
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(52, 160); ctx.lineTo(108, 164); ctx.lineTo(112, 186); ctx.lineTo(58, 186);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(96, 170); ctx.lineTo(114, 168); ctx.lineTo(116, 238); ctx.lineTo(100, 238);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#2e1c14';
+  ctx.beginPath();
+  ctx.moveTo(98, 234); ctx.lineTo(118, 234); ctx.quadraticCurveTo(132, 238, 130, 250); ctx.lineTo(98, 250);
+  ctx.closePath(); ctx.fill();
+  // Coat: deep teal, a little hunched over the guitar.
+  const coat = ctx.createLinearGradient(40, 80, 100, 180);
+  coat.addColorStop(0, '#3f6e6a');
+  coat.addColorStop(1, '#264a48');
+  ctx.fillStyle = coat;
+  ctx.beginPath();
+  ctx.moveTo(56, 84);
+  ctx.quadraticCurveTo(84, 80, 92, 96);
+  ctx.lineTo(98, 172);
+  ctx.lineTo(44, 178);
+  ctx.quadraticCurveTo(38, 120, 56, 84);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  // Scarf.
+  ctx.fillStyle = '#c4823a';
+  ctx.beginPath();
+  ctx.moveTo(58, 82); ctx.quadraticCurveTo(76, 90, 90, 84); ctx.lineTo(88, 94); ctx.quadraticCurveTo(74, 98, 60, 92);
+  ctx.closePath(); ctx.fill();
+  // Head: warm skin, short beard, rust flat cap with its brim to the front.
+  ctx.fillStyle = '#d9a37e';
+  ellipse(ctx, 80, 62, 15, 17);
+  ctx.fillStyle = '#5a3a28';
+  ctx.beginPath();
+  ctx.moveTo(68, 66); ctx.quadraticCurveTo(78, 86, 94, 68); ctx.quadraticCurveTo(84, 76, 68, 66);
+  ctx.fill();
+  ctx.fillStyle = '#1e1510';
+  ellipse(ctx, 88, 58, 1.8, 2.2);
+  ctx.fillStyle = '#8f4a2c';
+  ctx.beginPath();
+  ctx.moveTo(62, 52); ctx.quadraticCurveTo(76, 36, 96, 46); ctx.lineTo(104, 50); ctx.quadraticCurveTo(84, 54, 64, 56);
+  ctx.closePath(); ctx.fill();
+  // Guitar on his lap: body, sound hole, neck reaching forward and up.
+  ctx.save();
+  ctx.translate(96, 150);
+  ctx.rotate(-0.42);
+  ctx.fillStyle = '#5a3420';
+  ctx.fillRect(18, -5, 64, 10);
+  ctx.fillStyle = '#3a2216';
+  ctx.fillRect(80, -7, 14, 14);
+  const wood = ctx.createRadialGradient(-6, 0, 4, -6, 0, 40);
+  wood.addColorStop(0, '#f0b765');
+  wood.addColorStop(1, '#b8692e');
+  ctx.fillStyle = wood;
+  ctx.strokeStyle = outline;
+  ctx.beginPath();
+  ctx.ellipse(-22, 0, 24, 22, 0, 0, Math.PI * 2);
+  ctx.ellipse(8, 0, 17, 16, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#2a170e';
+  ellipse(ctx, 0, 0, 6, 6);
+  ctx.strokeStyle = '#f6e6c4';
+  ctx.lineWidth = 0.8;
+  for (const dy of [-3, -1, 1, 3]) { ctx.beginPath(); ctx.moveTo(-30, dy * 0.8); ctx.lineTo(90, dy * 0.8); ctx.stroke(); }
+  ctx.restore();
+  // Fretting arm reaching along the neck.
+  ctx.strokeStyle = '#34605c';
+  ctx.lineWidth = 11;
+  ctx.beginPath();
+  ctx.moveTo(84, 100); ctx.quadraticCurveTo(116, 118, 150, 112);
+  ctx.stroke();
+  ctx.fillStyle = '#d9a37e';
+  ellipse(ctx, 154, 110, 6, 5);
+  // Strumming arm over the sound hole.
+  ctx.strokeStyle = '#2f5754';
+  ctx.beginPath();
+  ctx.moveTo(62, 108);
+  ctx.quadraticCurveTo(70, 140, strumDown ? 96 : 92, strumDown ? 160 : 140);
+  ctx.stroke();
+  ctx.fillStyle = '#d9a37e';
+  ellipse(ctx, strumDown ? 98 : 94, strumDown ? 163 : 142, 6, 6);
+  ctx.restore();
+}
+
 function effectTextureFromCanvas(surface) {
   const texture = new THREE.CanvasTexture(surface);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -1827,10 +2070,12 @@ function createEffects(groups, plane, sharedTextures) {
   const midDrift = makeDriftPool(groups.midground, 12, 18, 1.0);
   const fgDrift = makeDriftPool(groups.foreground, 7, 55, 1.35);
 
-  const butterflies = Array.from({ length: 2 }, (_, index) => {
+  // Wing size is set for play size: the butterflies must read clearly beside the traveler.
+  const WING = 0.2;
+  const butterflies = Array.from({ length: 3 }, (_, index) => {
     const butterfly = new THREE.Group();
-    const right = plane(butterfly, sharedTextures.wing, 0.043, 0.03, 0.10, 0.10, 41);
-    const left = plane(butterfly, sharedTextures.wing, -0.043, 0.03, -0.10, 0.10, 42);
+    const right = plane(butterfly, sharedTextures.wing, WING * 0.43, 0.03, WING, WING, 41);
+    const left = plane(butterfly, sharedTextures.wing, -WING * 0.43, 0.03, -WING, WING, 42);
     groups.gameplay.add(butterfly);
     return { butterfly, right, left, phase: index * 1.7 };
   });
@@ -1997,10 +2242,10 @@ function createEffects(groups, plane, sharedTextures) {
           0.65 + butterflyObs * 0.42 + Math.sin(progress * 1.7) * 0.22,
           0,
         );
-        right.scale.x = flap * 0.10;
-        left.scale.x = -flap * 0.10;
-        right.position.x = flap * 0.043;
-        left.position.x = -flap * 0.043;
+        right.scale.x = flap * WING;
+        left.scale.x = -flap * WING;
+        right.position.x = flap * WING * 0.43;
+        left.position.x = -flap * WING * 0.43;
         right.material.color.copy(grade);
         left.material.color.copy(grade);
       }
@@ -2171,6 +2416,29 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
       }
     });
     return place;
+  }
+
+  // A small sprite that swaps between drawn poses, for the path-side creatures and people.
+  function addFlipbook({ group = groups.gameplay, frames, x, y, h, aspect, order = 48, flip = false }) {
+    const w = h * aspect;
+    const material = new THREE.MeshBasicMaterial({
+      map: frames[0], transparent: true, depthTest: false, depthWrite: false,
+    });
+    const mesh = addSceneMesh(group, material, x, y + h * 0.5, flip ? -w : w, h, order);
+    return {
+      mesh,
+      material,
+      show(index) {
+        if (material.map !== frames[index]) {
+          material.map = frames[index];
+          material.needsUpdate = true;
+        }
+      },
+      place(px, py, flipped) {
+        mesh.position.set(px, py + h * 0.5, 0);
+        mesh.scale.x = flipped ? -w : w;
+      },
+    };
   }
 
   function clearSceneExtras() {
@@ -2377,6 +2645,52 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
           m.mat.color.setHex(0xeef8fc).multiply(grade);
         }
       });
+
+      // The fledgling waiting on the path for a helping hand. It hops now and then, and once
+      // helped it has flown, so it stays away for the rest of this visit.
+      if (sharedTextures.fledgling && sharedTextures.fledglingHop) {
+        const nestX = (sceneDef?.landmarks?.bird ?? 0.8) + 0.62;
+        const chick = addFlipbook({
+          frames: [sharedTextures.fledgling, sharedTextures.fledglingHop],
+          x: nestX, y: 0.02, h: 0.26, aspect: 96 / 80, order: 48, flip: true,
+        });
+        let flown = false;
+        updaters.push((time, reducedMotion, grade, _starlight, _sunset, activity) => {
+          if (activity === 'bird') flown = true;
+          chick.mesh.visible = !flown;
+          if (flown) return;
+          const cycle = reducedMotion ? 0 : (time + 1.3) % 5.5;
+          const hopping = cycle > 4.6;
+          const lift = hopping ? Math.sin(((cycle - 4.6) / 0.9) * Math.PI) * 0.06 : 0;
+          chick.show(hopping ? 1 : 0);
+          chick.place(nestX, 0.02 + lift, true);
+          chick.material.color.copy(grade);
+        });
+      }
+
+      // A few fallen leaves on the path by the leaf-collecting spot; one is picked up.
+      {
+        const leafX = sceneDef?.landmarks?.leaf ?? 3.4;
+        const fallen = [
+          { dx: 0.5, dy: 0.0, size: 0.17, rot: 0.6, tint: 0xf2a65a },
+          { dx: 0.78, dy: -0.05, size: 0.14, rot: -0.9, tint: 0xd8743c },
+          { dx: 0.98, dy: 0.02, size: 0.15, rot: 2.1, tint: 0xf4c46a },
+          { dx: -0.55, dy: -0.04, size: 0.13, rot: 1.3, tint: 0xc9622f },
+        ].map((leaf) => {
+          const material = new THREE.MeshBasicMaterial({
+            map: sharedTextures.autumnLeaf, transparent: true, depthTest: false, depthWrite: false,
+          });
+          const mesh = addSceneMesh(groups.gameplay, material, leafX + leaf.dx, 0.03 + leaf.dy, leaf.size, leaf.size * 0.55, 46);
+          mesh.rotation.z = leaf.rot;
+          return { ...leaf, mesh, material };
+        });
+        let picked = false;
+        updaters.push((time, reducedMotion, grade, _starlight, _sunset, activity) => {
+          if (activity === 'leaf') picked = true;
+          fallen[0].mesh.visible = !picked;
+          for (const leaf of fallen) leaf.material.color.setHex(leaf.tint).multiply(grade);
+        });
+      }
     } else if (activeSceneId === 'water-city') {
       buildForegroundBottom(sharedTextures.quayReeds, 523, 9, [0.85, 1.25], 0.90, 0.08);
       addDistantBirds(3, 824, 0xd8e2ea, 0.42);
@@ -2547,6 +2861,54 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
           },
         });
       });
+
+      // Pigeons pecking along the quay by the feeding spot. When crumbs are shared they hurry
+      // over to the traveler's feet and peck eagerly, then wander back.
+      if (sharedTextures.pigeonUp && sharedTextures.pigeonPeck) {
+        const birdsX = sceneDef?.landmarks?.birds ?? 2;
+        const pigeons = [0.7, 1.15, 1.55].map((dx, i) => ({
+          book: addFlipbook({
+            frames: [sharedTextures.pigeonUp, sharedTextures.pigeonPeck],
+            x: birdsX + dx, y: 0.03 + i * 0.012, h: 0.27, aspect: 128 / 96, order: 48, flip: i === 1,
+          }),
+          home: birdsX + dx, x: birdsX + dx, y: 0.03 + i * 0.012, flip: i === 1, phase: i * 2.3,
+        }));
+        updaters.push((time, reducedMotion, grade, _starlight, _sunset, activity, travelerX, dt) => {
+          const feeding = activity === 'birds';
+          pigeons.forEach((bird, i) => {
+            const target = feeding ? travelerX + 0.42 + i * 0.2 : bird.home;
+            const gap = target - bird.x;
+            bird.x += reducedMotion ? gap : THREE.MathUtils.clamp(gap, -0.85 * dt, 0.85 * dt);
+            const walking = Math.abs(gap) > 0.03 && !reducedMotion;
+            if (walking) bird.flip = gap < 0;
+            else if (feeding) bird.flip = travelerX < bird.x;
+            const rate = feeding ? 3.4 : 0.8;
+            const pecking = !walking && !reducedMotion && Math.sin(time * rate + bird.phase) > (feeding ? 0 : 0.6);
+            const hop = walking ? Math.abs(Math.sin(time * 13 + bird.phase)) * 0.018 : 0;
+            bird.book.show(pecking ? 1 : 0);
+            bird.book.place(bird.x, bird.y + hop, bird.flip);
+            bird.book.material.color.copy(grade);
+          });
+        });
+      }
+
+      // The street musician on his crate under the arcade across the canal, strumming a slow tune;
+      // his notes drift over the water to the traveler.
+      if (sharedTextures.musician && sharedTextures.musicianStrum) {
+        const spot = uvToWorld(MUSICIAN_UV.u, MUSICIAN_UV.v, plateWidth, pathPosition);
+        const player = addFlipbook({
+          group: groups.background,
+          frames: [sharedTextures.musician, sharedTextures.musicianStrum],
+          x: spot.x, y: spot.y, h: 0.62, aspect: 192 / 256, order: 13, flip: true,
+        });
+        const haze = new THREE.Color(0xe9cbc6);
+        updaters.push((time, reducedMotion, grade) => {
+          // Strum on the beat of the lo-fi tune (about 70 bpm).
+          const beat = reducedMotion ? 0 : time * (70 / 60);
+          player.show(!reducedMotion && beat % 1 < 0.28 ? 1 : 0);
+          player.material.color.copy(grade).lerp(haze.clone().multiply(grade), 0.14);
+        });
+      }
     } else if (activeSceneId === 'starfall-dunes') {
       buildForegroundBottom(sharedTextures.desertTuft, 631, 8, [0.78, 1.18], 0.92, 0.07);
       addPulsingHalos(glowSpots, plateWidth, pathPosition, 1.45, true);
@@ -2946,6 +3308,22 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
       buildForegroundBottom(sharedTextures.blossomGrass, 857, 10, [0.90, 1.32], 0.92, 0.09);
       addPulsingHalos(glowSpots, plateWidth, pathPosition, 1.35, true);
 
+      // A paper lantern resting on the path, waiting to be lit. Once lit it floats away for this visit.
+      if (sharedTextures.paperLantern) {
+        const lanternX = (sceneDef?.landmarks?.lantern ?? -2.5) + 0.6;
+        const material = new THREE.MeshBasicMaterial({
+          map: sharedTextures.paperLantern, transparent: true, depthTest: false, depthWrite: false,
+        });
+        const mesh = addSceneMesh(groups.gameplay, material, lanternX, 0.02 + 0.15, 0.24, 0.32, 47);
+        let released = false;
+        updaters.push((time, reducedMotion, grade, _starlight, _sunset, activity) => {
+          if (activity === 'lantern') released = true;
+          mesh.visible = !released;
+          // Unlit: a muted paper tone rather than the warm glow it has once lit.
+          material.color.setHex(0xb9a690).multiply(grade);
+        });
+      }
+
       // A ginger cat on the garden wall, dozing, then sitting up to watch the evening.
       if (sharedTextures.catUp && sharedTextures.catDown) {
         const wall = uvToWorld(0.215, 0.432, plateWidth, pathPosition);
@@ -3274,9 +3652,12 @@ function createMomentEffects(groups, quad, sharedTextures, trackResource) {
         }
         const cycle = reducedMotion ? (0.16 + i * 0.14) : ((t * 0.24 + i / 6) % 1);
         const fade = Math.sin(cycle * Math.PI) * fadeIn;
-        const startX = traveler.x + 1.55;
-        const x = startX - cycle * 2.55 + Math.sin(cycle * 4.2 + s.phase) * 0.22;
-        const y = 1.15 + cycle * 1.95 + (i % 2) * 0.22;
+        // Notes rise from the musician across the canal and drift over the water toward the traveler.
+        const origin = uvToWorld(MUSICIAN_UV.u, MUSICIAN_UV.v);
+        const startX = origin.x + 0.1;
+        const towardTraveler = traveler.x - startX;
+        const x = startX + cycle * towardTraveler * 0.8 + Math.sin(cycle * 4.2 + s.phase) * 0.22;
+        const y = origin.y + 0.45 + cycle * 1.4 + (i % 2) * 0.18;
         const size = 0.34 + (i % 2) * 0.07;
         s.mesh.position.set(x, y, 0);
         s.mesh.scale.set(size, size, 1);
@@ -3711,6 +4092,12 @@ export async function createWorld(canvas, initialScene) {
       oar: trackResource(effectTexture(drawOar, 16, 160)),
       townsfolk: trackResource(effectTexture((ctx, w, h) => drawTownsfolk(ctx, w, h, false), 96, 120)),
       townsfolkWave: trackResource(effectTexture((ctx, w, h) => drawTownsfolk(ctx, w, h, true), 96, 120)),
+      pigeonUp: trackResource(effectTexture((ctx, w, h) => drawPigeon(ctx, w, h, false), 128, 96)),
+      pigeonPeck: trackResource(effectTexture((ctx, w, h) => drawPigeon(ctx, w, h, true), 128, 96)),
+      fledgling: trackResource(effectTexture((ctx, w, h) => drawFledgling(ctx, w, h, false), 96, 80)),
+      fledglingHop: trackResource(effectTexture((ctx, w, h) => drawFledgling(ctx, w, h, true), 96, 80)),
+      musician: trackResource(effectTexture((ctx, w, h) => drawStreetMusician(ctx, w, h, false), 288, 384)),
+      musicianStrum: trackResource(effectTexture((ctx, w, h) => drawStreetMusician(ctx, w, h, true), 288, 384)),
       shootingStar: trackResource(effectTexture(drawShootingStar, 160, 24)),
       distantBird: trackResource(effectTexture(drawDistantBird, 64, 32)),
       koi: trackResource(effectTexture(drawKoi, 96, 48)),
