@@ -14,6 +14,14 @@ export const waterCity = Object.freeze({
   id: 'water-city',
   name: 'Water City',
   subtitle: 'Pastel canals, arched bridges, and drifting gondolas',
+  // The chapter card shown on arrival: where you are walking, and when.
+  chapter: Object.freeze({
+    lead: 'By the canals',
+    daylight: 'early evening',
+    sunset: 'at sundown',
+    starlight: 'by lamplight',
+    dawn: 'as the city wakes',
+  }),
   bounds: Object.freeze({ min: -10, max: 10 }),
   spawn: -7,
   cameraLimit: 7,

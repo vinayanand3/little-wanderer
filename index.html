@@ -35,7 +35,7 @@
       </div>
     </section>
     <section id="hud" aria-label="Gameplay controls" hidden>
-      <div class="top-bar"><div class="location"><svg><use href="#leaf"/></svg><div><span id="location-name">Whispering Woods</span><small id="preset-label">Daylight</small><small id="trail-hint" hidden>Keep walking to loop the trail</small></div></div>
+      <div class="top-bar"><div class="location"><svg><use href="#leaf"/></svg><div><b id="location-numeral"></b><span id="location-name">Whispering Woods</span><small id="preset-label">Daylight</small><small id="trail-hint" hidden>Keep walking to loop the trail</small></div></div>
         <div class="quick"><button id="mute" class="icon" aria-label="Mute audio" aria-pressed="false"><svg><use href="#audio"/></svg></button><button data-panel="journal" class="icon" aria-label="Open Memory Journal"><svg><use href="#book"/></svg></button><button data-panel="pause" class="icon" aria-label="Pause"><svg><use href="#menu-icon"/></svg></button></div>
       </div>
       <button id="prompt" hidden><kbd>E</kbd><span></span></button>
@@ -46,6 +46,7 @@
     <div id="asset-warning" role="status" hidden></div>
     <div id="mode-note" role="status" hidden></div>
     <div id="trail-curtain" aria-hidden="true"></div>
+    <div id="chapter-card" role="status" hidden><span class="card-numeral"></span><p class="card-name"></p><span class="card-rule" aria-hidden="true"></span><p class="card-line"></p></div>
     <dialog id="panel" aria-labelledby="panel-title">
       <div class="panel-head"><h2 id="panel-title"></h2><button id="close-panel" aria-label="Close menu">×</button></div>
       <section id="pause-panel" hidden>

@@ -14,6 +14,14 @@ export const sunsetVillage = Object.freeze({
   id: 'sunset-village',
   name: 'Sunset Village',
   subtitle: 'Cherry blossoms, warm eaves, and a twilight pagoda',
+  // The chapter card shown on arrival: where you are walking, and when.
+  chapter: Object.freeze({
+    lead: 'Through the village',
+    daylight: 'on a slow afternoon',
+    sunset: 'as the lanterns warm',
+    starlight: 'after the lanterns are lit',
+    dawn: 'as the bakery opens',
+  }),
   bounds: Object.freeze({ min: -10, max: 10 }),
   spawn: -7,
   cameraLimit: 7,

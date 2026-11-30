@@ -20,6 +20,7 @@ import { DEFAULT_SETTINGS, loadSave, saveGame } from './storage.mjs';
 import { createAudio } from './audio.js';
 import { ALL_FINDS, WEATHER_NAMES, findsForScene, rollWeather, stepWeather, weatherAllowed } from './finds.mjs';
 import { sketchCanvas } from './sketches.js';
+import { chapterCard, chapterRoman } from './chapter.mjs';
 
 const byId = (id) => document.getElementById(id);
 const title = byId('title-screen');
@@ -128,6 +129,7 @@ function syncSceneLabels() {
   const scene = getScene(game.location);
   byId('chapter-name').textContent = scene.name;
   byId('location-name').textContent = scene.name;
+  byId('location-numeral').textContent = chapterRoman(SCENE_LIST.findIndex((entry) => entry.id === scene.id));
   canvas.setAttribute('aria-label', `Side view of ${scene.name}`);
   syncPresetLabel();
 }
@@ -402,6 +404,28 @@ function showLocations() {
   return currentButton ?? list.firstElementChild;
 }
 
+// A storybook chapter card fades in over the scenery on arrival, holds, and drifts away.
+const chapterCardEl = byId('chapter-card');
+listen(chapterCardEl, 'animationend', (event) => {
+  if (event.target === chapterCardEl) {
+    chapterCardEl.hidden = true;
+    chapterCardEl.classList.remove('card-showing');
+  }
+});
+function showChapterCard() {
+  if (!started || settings.hideHud) return;
+  const scene = getScene(game.location);
+  const index = SCENE_LIST.findIndex((entry) => entry.id === scene.id);
+  const card = chapterCard(scene, index, settings.preset, settings.weather);
+  chapterCardEl.querySelector('.card-numeral').textContent = card.numeral;
+  chapterCardEl.querySelector('.card-name').textContent = card.name;
+  chapterCardEl.querySelector('.card-line').textContent = card.line;
+  chapterCardEl.classList.remove('card-showing');
+  chapterCardEl.hidden = false;
+  void chapterCardEl.offsetWidth;
+  chapterCardEl.classList.add('card-showing');
+}
+
 async function applySceneChange(sceneId) {
   const reqId = ++sceneRequestId;
   const scene = getScene(sceneId);
@@ -427,6 +451,7 @@ async function completeTrailSceneChange(sceneId, direction = 1) {
     await applySceneChange(sceneId);
     persist();
     render();
+    showChapterCard();
   } finally {
     switchingScene = false;
     sceneFade = 0;
@@ -458,6 +483,7 @@ async function selectLocation(sceneId) {
     await applySceneChange(game.location);
     persist();
     render();
+    showChapterCard();
   } finally {
     sceneFade = 0;
     syncUI();
@@ -516,6 +542,7 @@ async function start(continuing) {
   syncUI();
   persist();
   render();
+  showChapterCard();
   canvas.focus({ preventScroll: true });
 }
 function beginAction(action) {
@@ -735,6 +762,8 @@ listen(byId('main-menu'), 'click', async () => {
   persist();
   const previousLocation = game.location;
   started = false;
+  chapterCardEl.hidden = true;
+  chapterCardEl.classList.remove('card-showing');
   game = createGame(loadSave() ?? game);
   if (game.location !== previousLocation) {
     await applySceneChange(game.location);

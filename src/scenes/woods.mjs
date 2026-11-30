@@ -12,6 +12,14 @@ export const woods = Object.freeze({
   id: 'woods',
   name: 'Whispering Woods',
   subtitle: 'Golden autumn forest, cottage, and waterfall',
+  // The chapter card shown on arrival: where you are walking, and when.
+  chapter: Object.freeze({
+    lead: 'Along the river',
+    daylight: 'late afternoon',
+    sunset: 'as the light turns gold',
+    starlight: 'under the stars',
+    dawn: 'at first light',
+  }),
   bounds: Object.freeze({ min: -10, max: 10 }),
   spawn: -7,
   cameraLimit: 7,

@@ -14,6 +14,14 @@ export const bambooSanctuary = Object.freeze({
   id: 'bamboo-sanctuary',
   name: 'Bamboo Sanctuary',
   subtitle: 'Tall jade stalks, filtered light, and a quiet stream',
+  // The chapter card shown on arrival: where you are walking, and when.
+  chapter: Object.freeze({
+    lead: 'Through the bamboo',
+    daylight: 'in green shade',
+    sunset: 'in the low gold light',
+    starlight: 'by lantern light',
+    dawn: 'in the morning mist',
+  }),
   bounds: Object.freeze({ min: -10, max: 10 }),
   spawn: -7,
   cameraLimit: 7,

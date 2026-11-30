@@ -36,7 +36,9 @@ function drawFlake(ctx, w) {
 }
 
 function drawMist(ctx, w, h) {
-  const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+  // Drawn in a square space squashed to the canvas, so the centre is (w/2, w/2) there; centring at
+  // h/2 left the bank opaque along the canvas's top edge and drew a hard line across dawn scenes.
+  const g = ctx.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
   g.addColorStop(0, 'rgba(255,255,255,0.85)');
   g.addColorStop(0.55, 'rgba(255,255,255,0.4)');
   g.addColorStop(1, 'rgba(255,255,255,0)');

@@ -570,10 +570,13 @@ const blurFragment = `
 const compositeFragment = `
   uniform sampler2D sceneTex;
   uniform sampler2D bloomTex;
+  uniform sampler2D glowTex;
   uniform vec2 resolution;
   uniform float bloomStrength;
+  uniform float glowStrength;
   uniform float sunsetWeight;
   uniform float starlightWeight;
+  uniform float dawnWeight;
   varying vec2 vUv;
 
   float paperHash(vec2 p) {
@@ -593,22 +596,38 @@ const compositeFragment = `
     return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
   }
 
+  // Highlights roll off softly instead of clipping, like paint that never reaches pure white.
+  vec3 softShoulder(vec3 c) {
+    vec3 knee = vec3(0.78);
+    vec3 over = max(c - knee, vec3(0.0));
+    return min(c, knee) + over / (1.0 + over * 1.6);
+  }
+
   void main() {
     vec3 baseCol = texture2D(sceneTex, vUv).rgb;
     vec3 bloomCol = texture2D(bloomTex, vUv).rgb;
+    vec3 glowCol = texture2D(glowTex, vUv).rgb;
 
-    // Soft selective bloom in linear space (gentle lift without washing out daylight)
-    vec3 col = baseCol + bloomCol * bloomStrength * (1.0 - min(baseCol, vec3(0.85)) * 0.45);
+    // Two glows: a tight one around bright points and a wide, dreamy halation that warms the air around them.
+    vec3 halation = glowCol * mix(vec3(1.0), vec3(1.12, 0.92, 0.74), max(sunsetWeight, dawnWeight * 0.7));
+    vec3 col = baseCol + bloomCol * bloomStrength * (1.0 - min(baseCol, vec3(0.85)) * 0.45)
+      + halation * glowStrength * (1.0 - min(baseCol, vec3(0.9)) * 0.5);
 
-    // Subtle warm-highlight / cool-shadow watercolor split-tone cohesion (gentle in linear space)
+    // Painterly split-tone: shadows lean violet at golden hour and dawn, teal under the stars;
+    // highlights lean warm. The light colours the shade instead of only darkening it.
     float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    vec3 shadowGrade = mix(vec3(0.99, 0.995, 1.01), vec3(0.97, 0.985, 1.025), starlightWeight);
-    vec3 highGrade = mix(vec3(1.012, 1.004, 0.992), vec3(1.03, 0.998, 0.965), sunsetWeight);
-    col *= mix(shadowGrade, highGrade, smoothstep(0.12, 0.65, lum));
+    vec3 shadowGrade = vec3(0.99, 0.995, 1.01);
+    shadowGrade = mix(shadowGrade, vec3(0.965, 0.95, 1.05), sunsetWeight);
+    shadowGrade = mix(shadowGrade, vec3(0.985, 0.955, 1.04), dawnWeight);
+    shadowGrade = mix(shadowGrade, vec3(0.94, 0.99, 1.06), starlightWeight);
+    vec3 highGrade = mix(vec3(1.012, 1.004, 0.992), vec3(1.035, 1.0, 0.955), sunsetWeight);
+    highGrade = mix(highGrade, vec3(1.02, 1.0, 0.985), dawnWeight);
+    col *= mix(shadowGrade, highGrade, smoothstep(0.08, 0.6, lum));
+    col = softShoulder(col);
 
-    // Very subtle framing vignette (CSS #grade already adds a soft vignette)
+    // Soft framing vignette, a little deeper at night (CSS #grade adds a light one too).
     vec2 centered = (vUv - 0.5) * vec2(1.16, 1.0);
-    float vig = 1.0 - smoothstep(0.68, 1.28, length(centered)) * (0.05 + starlightWeight * 0.04);
+    float vig = 1.0 - smoothstep(0.62, 1.28, length(centered)) * (0.07 + starlightWeight * 0.05 + sunsetWeight * 0.03);
     col *= vig;
 
     // Encode linear offscreen sceneTarget -> sRGB ONCE on final output to screen
@@ -1378,6 +1397,19 @@ function drawSparkle(ctx, size) {
   ctx.fillRect(0, 0, size, size);
 }
 
+// An out-of-focus light: a soft disc with a slightly brighter rim, like lens bokeh.
+function drawBokeh(ctx, size) {
+  const half = size / 2;
+  const g = ctx.createRadialGradient(half, half, 0, half, half, half);
+  g.addColorStop(0, 'rgba(255,246,224,0.5)');
+  g.addColorStop(0.55, 'rgba(255,240,210,0.46)');
+  g.addColorStop(0.78, 'rgba(255,236,200,0.5)');
+  g.addColorStop(0.92, 'rgba(255,232,196,0.16)');
+  g.addColorStop(1, 'rgba(255,232,196,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+}
+
 function drawSoftHalo(ctx, size) {
   const half = size / 2;
   const g = ctx.createRadialGradient(half, half, 0, half, half, half);
@@ -2111,7 +2143,29 @@ function drawRippleRing(ctx, w, h) {
 
 // --- Ambient particles (midground + foreground depth) ---
 
-function createEffects(groups, plane, sharedTextures) {
+// A gust of wind drawn as a soft, curling ribbon that sweeps across and dissolves.
+const windRibbonFragment = `
+  uniform float progress;
+  uniform float opacity;
+  uniform float seed;
+  uniform vec3 color;
+  varying vec2 vUv;
+  float strand(float x, float y, float offset, float width) {
+    float curve = 0.5 + 0.26 * sin(x * 5.2 + seed) * sin(x * 2.1 + seed * 1.7) + 0.1 * sin(x * 11.0 + seed * 3.1) + offset;
+    float thick = width * (0.35 + 0.65 * sin(x * 3.14159));
+    return 1.0 - smoothstep(thick * 0.35, thick, abs(y - curve));
+  }
+  void main() {
+    float x = vUv.x;
+    float head = progress * 1.5;
+    float tail = head - 0.6;
+    float sweep = smoothstep(tail, tail + 0.28, x) * (1.0 - smoothstep(head - 0.08, head, x));
+    float line = strand(x, vUv.y, 0.0, 0.05) + strand(x, vUv.y, 0.07, 0.028) * 0.55;
+    gl_FragColor = vec4(color, min(1.0, line) * sweep * opacity);
+  }
+`;
+
+function createEffects(groups, plane, sharedTextures, trackResource = (value) => value) {
   const rng = seededRandom();
 
   const makeDriftPool = (group, count, order, speedScale) =>
@@ -2160,6 +2214,54 @@ function createEffects(groups, plane, sharedTextures) {
   });
   const fireflyWarm = new THREE.Color(0xffd98a);
   let firefliesEnabled = false;
+
+  // Out-of-focus motes very close to the lens: they drift slowly across the frame and catch
+  // low light, so golden hour, dawn and lantern-lit nights feel like they have air in them.
+  const bokehWarm = new THREE.Color(0xffd7a0);
+  const bokehDawn = new THREE.Color(0xffd6dc);
+  const bokehNight = new THREE.Color(0xbcd4ff);
+  const bokehMix = new THREE.Color();
+  const bokeh = Array.from({ length: 9 }, (_, index) => {
+    const item = plane(groups.near, sharedTextures.bokeh, 0, 0, 1, 1, 96);
+    item.material.blending = THREE.AdditiveBlending;
+    item.material.depthWrite = false;
+    item.visible = false;
+    const upper = index % 3 !== 0;
+    return {
+      item,
+      x: rng() * 36 - 18,
+      y: upper ? 3.2 + rng() * 3.6 : -1.5 + rng() * 1.4,
+      size: 0.35 + rng() * 0.75,
+      phase: rng() * Math.PI * 2,
+      drift: 0.05 + rng() * 0.07,
+      breathe: 0.18 + rng() * 0.22,
+    };
+  });
+  let bokehAmount = 0;
+  let bokehScene = 1;
+
+  // Wind ribbons: one gust at a time sweeps through the middle distance every several seconds.
+  const ribbons = Array.from({ length: 2 }, (_, index) => {
+    const item = plane(groups.midground, sharedTextures.pollen, 0, 0, 1, 1, 20);
+    item.material = trackResource(new THREE.ShaderMaterial({
+      uniforms: {
+        progress: { value: 0 },
+        opacity: { value: 0 },
+        seed: { value: index * 2.3 },
+        color: { value: new THREE.Color(0xfffaf0) },
+      },
+      vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: windRibbonFragment,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    }));
+    item.visible = false;
+    return { item, age: 0, life: 0, active: false };
+  });
+  let nextGust = 4;
+  let windScene = 1;
+  let windCameraX = 0;
   let duskAmount = 0;
 
   let ambientMode = 'woods';
@@ -2229,6 +2331,10 @@ function createEffects(groups, plane, sharedTextures) {
     ambientMode = sceneDef?.effects?.ambient || sceneDef?.id || 'woods';
     butterfliesX = typeof sceneDef?.effects?.butterfliesX === 'number' ? sceneDef.effects.butterfliesX : -3;
     firefliesEnabled = Boolean(sceneDef?.atmosphere?.fireflies);
+    bokehScene = Number.isFinite(sceneDef?.atmosphere?.bokeh) ? sceneDef.atmosphere.bokeh : 1;
+    windScene = Number.isFinite(sceneDef?.atmosphere?.wind) ? sceneDef.atmosphere.wind : 1;
+    for (const r of ribbons) { r.active = false; r.item.visible = false; }
+    nextGust = 3;
     const showButterflies = ambientMode === 'woods';
     for (const entry of butterflies) entry.butterfly.visible = showButterflies;
     configurePool(midDrift, ambientMode, false);
@@ -2288,8 +2394,63 @@ function createEffects(groups, plane, sharedTextures) {
     }
   }
 
-  function animate(time, reducedMotion, activity, dt, grade, sunsetWeight = 0, starlightWeight = 0) {
+  function animateBokeh(time, reducedMotion, dt, sunsetWeight, starlightWeight, dawnWeight, overcast) {
+    // Motes catch slanting gold and pink light; at night only a few faint ones remain.
+    const lowLight = Math.min(1, sunsetWeight + dawnWeight * 0.85) * (1 - starlightWeight * 0.7);
+    const target = reducedMotion ? 0 : bokehScene * (0.25 + lowLight * 0.75) * (1 - overcast * 0.8);
+    bokehAmount = THREE.MathUtils.damp(bokehAmount, target, 0.7, dt);
+    bokehMix.copy(bokehWarm).lerp(bokehDawn, dawnWeight).lerp(bokehNight, starlightWeight * 0.75);
+    for (const b of bokeh) {
+      b.item.visible = bokehAmount > 0.01;
+      if (!b.item.visible) continue;
+      const wander = time * b.drift + b.phase;
+      b.item.position.x = THREE.MathUtils.euclideanModulo(b.x + time * b.drift * 0.9 + 18, 36) - 18;
+      b.item.position.y = b.y + Math.sin(wander * 1.3) * 0.3;
+      const swell = 1 + Math.sin(time * b.breathe + b.phase) * 0.08;
+      b.item.scale.set(b.size * swell, b.size * swell, 1);
+      const twinkle = 0.55 + 0.45 * Math.sin(time * b.breathe * 1.7 + b.phase * 2.0);
+      b.item.material.opacity = bokehAmount * 0.2 * twinkle;
+      b.item.material.color.copy(bokehMix);
+    }
+  }
+
+  function animateWind(reducedMotion, dt, starlightWeight, overcast) {
+    const strength = reducedMotion ? 0 : windScene * (1 - starlightWeight * 0.85) * (1 - overcast * 0.6);
+    nextGust -= dt;
+    if (nextGust <= 0 && strength > 0.05) {
+      const idle = ribbons.find((r) => !r.active);
+      if (idle) {
+        idle.active = true;
+        idle.age = 0;
+        idle.life = 3.6 + rng() * 1.6;
+        const width = 5 + rng() * 3;
+        idle.item.scale.set(width, 0.9 + rng() * 0.6, 1);
+        idle.item.position.set(windCameraX - 4 + rng() * 6, 0.9 + rng() * 2.4, 0);
+        idle.item.material.uniforms.seed.value = rng() * 20;
+      }
+      nextGust = 7 + rng() * 8;
+    }
+    for (const r of ribbons) {
+      if (!r.active) continue;
+      r.age += dt;
+      const t = r.age / r.life;
+      if (t >= 1 || strength <= 0.05) {
+        r.active = false;
+        r.item.visible = false;
+        continue;
+      }
+      r.item.visible = true;
+      r.item.position.x += dt * 0.6;
+      r.item.material.uniforms.progress.value = t;
+      r.item.material.uniforms.opacity.value = 0.42 * strength * Math.sin(Math.PI * Math.min(1, t * 1.15));
+    }
+  }
+
+  function animate(time, reducedMotion, activity, dt, grade, sunsetWeight = 0, starlightWeight = 0, dawnWeight = 0, overcast = 0, cameraX = 0) {
+    windCameraX = cameraX;
+    animateWind(reducedMotion, dt, starlightWeight, overcast);
     animateFireflies(time, reducedMotion, dt, sunsetWeight, starlightWeight);
+    animateBokeh(time, reducedMotion, dt, sunsetWeight, starlightWeight, dawnWeight, overcast);
     const observing = activity === 'butterflies' || activity === 'blossoms' || activity === 'constellations';
     observation = THREE.MathUtils.damp(observation, observing && !reducedMotion ? 1 : 0, 2.8, dt);
 
@@ -3972,6 +4133,9 @@ function createPostPipeline(renderer, trackResource) {
   const sceneTarget = trackResource(new THREE.WebGLRenderTarget(2, 2, opts));
   const bloomA = trackResource(new THREE.WebGLRenderTarget(1, 1, opts));
   const bloomB = trackResource(new THREE.WebGLRenderTarget(1, 1, opts));
+  // A second, eighth-size level gives the wide halation glow without many taps.
+  const glowA = trackResource(new THREE.WebGLRenderTarget(1, 1, opts));
+  const glowB = trackResource(new THREE.WebGLRenderTarget(1, 1, opts));
 
   const postScene = new THREE.Scene();
   const postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -4003,10 +4167,13 @@ function createPostPipeline(renderer, trackResource) {
     uniforms: {
       sceneTex: { value: sceneTarget.texture },
       bloomTex: { value: bloomA.texture },
+      glowTex: { value: glowA.texture },
       resolution: { value: new THREE.Vector2(1, 1) },
       bloomStrength: { value: 0.32 },
+      glowStrength: { value: 0.2 },
       sunsetWeight: { value: 0 },
       starlightWeight: { value: 0 },
+      dawnWeight: { value: 0 },
     },
     vertexShader: postVertex,
     fragmentShader: compositeFragment,
@@ -4019,6 +4186,8 @@ function createPostPipeline(renderer, trackResource) {
 
   let bloomW = 1;
   let bloomH = 1;
+  let glowW = 1;
+  let glowH = 1;
 
   function resize(pixelWidth, pixelHeight) {
     const pw = Math.max(2, Math.round(pixelWidth));
@@ -4028,10 +4197,25 @@ function createPostPipeline(renderer, trackResource) {
     sceneTarget.setSize(pw, ph);
     bloomA.setSize(bloomW, bloomH);
     bloomB.setSize(bloomW, bloomH);
+    glowW = Math.max(1, pw >> 3);
+    glowH = Math.max(1, ph >> 3);
+    glowA.setSize(glowW, glowH);
+    glowB.setSize(glowW, glowH);
     compositeMat.uniforms.resolution.value.set(pw, ph);
   }
 
-  function render(mainScene, mainCamera, sunsetWeight, starlightWeight) {
+  function blurInto(source, middle, target, w, h, spread) {
+    blurMat.uniforms.sourceTex.value = source.texture;
+    blurMat.uniforms.texelDir.value.set(spread / w, 0);
+    renderer.setRenderTarget(middle);
+    renderer.render(postScene, postCamera);
+    blurMat.uniforms.sourceTex.value = middle.texture;
+    blurMat.uniforms.texelDir.value.set(0, spread / h);
+    renderer.setRenderTarget(target);
+    renderer.render(postScene, postCamera);
+  }
+
+  function render(mainScene, mainCamera, sunsetWeight, starlightWeight, dawnWeight = 0) {
     // 1. Render main 2.5D scene into offscreen sceneTarget
     renderer.setRenderTarget(sceneTarget);
     renderer.render(mainScene, mainCamera);
@@ -4045,20 +4229,18 @@ function createPostPipeline(renderer, trackResource) {
 
     // 3. Separable 9-tap Gaussian blur (H: bloomA -> bloomB, V: bloomB -> bloomA)
     postMesh.material = blurMat;
-    blurMat.uniforms.sourceTex.value = bloomA.texture;
-    blurMat.uniforms.texelDir.value.set(1 / bloomW, 0);
-    renderer.setRenderTarget(bloomB);
-    renderer.render(postScene, postCamera);
+    blurInto(bloomA, bloomB, bloomA, bloomW, bloomH, 1);
 
-    blurMat.uniforms.sourceTex.value = bloomB.texture;
-    blurMat.uniforms.texelDir.value.set(0, 1 / bloomH);
-    renderer.setRenderTarget(bloomA);
-    renderer.render(postScene, postCamera);
+    // 4. Wide halation: copy the soft bloom down to eighth size and blur it twice, widely.
+    blurInto(bloomA, glowB, glowA, glowW, glowH, 1.6);
+    blurInto(glowA, glowB, glowA, glowW, glowH, 2.6);
 
-    // 4. Final composite to screen (selective bloom + watercolor grain + split-tone + sRGB encode)
+    // 5. Final composite to screen (two glows + painterly grade + soft highlights + sRGB encode)
     compositeMat.uniforms.bloomStrength.value = 0.20 + sunsetWeight * 0.10 + starlightWeight * 0.18;
+    compositeMat.uniforms.glowStrength.value = 0.14 + sunsetWeight * 0.14 + dawnWeight * 0.10 + starlightWeight * 0.24;
     compositeMat.uniforms.sunsetWeight.value = sunsetWeight;
     compositeMat.uniforms.starlightWeight.value = starlightWeight;
+    compositeMat.uniforms.dawnWeight.value = dawnWeight;
     postMesh.material = compositeMat;
     renderer.setRenderTarget(null);
     renderer.render(postScene, postCamera);
@@ -4141,6 +4323,7 @@ export async function createWorld(canvas, initialScene) {
     const sharedTextures = {
       pollen: trackResource(effectTexture(drawPollen, 32)),
       sparkle: trackResource(effectTexture(drawSparkle, 32)),
+      bokeh: trackResource(effectTexture(drawBokeh, 96)),
       softHalo: trackResource(effectTexture(drawSoftHalo, 96)),
       cloudWisp: trackResource(effectTexture(drawCloudWisp, 192, 96)),
       lightShaft: trackResource(effectTexture(drawLightShaft, 96, 192)),
@@ -4262,7 +4445,7 @@ export async function createWorld(canvas, initialScene) {
     panorama.renderOrder = 0;
     scene.add(panorama);
 
-    const effects = createEffects(groups, plane, sharedTextures);
+    const effects = createEffects(groups, plane, sharedTextures, trackResource);
     diorama = createLivingDiorama(groups, quad, sharedTextures, trackResource);
     const momentEffects = createMomentEffects(groups, quad, sharedTextures, trackResource);
     const dustPuffs = createDustPuffs(groups, quad, sharedTextures, trackResource);
@@ -4627,7 +4810,7 @@ export async function createWorld(canvas, initialScene) {
       const sunsetW = uniforms.sunsetWeight.value;
       const starlightW = uniforms.starlightWeight.value;
 
-      effects.animate(time, reducedMotion, activity, interval, grade, sunsetW, starlightW);
+      effects.animate(time, reducedMotion, activity, interval, grade, sunsetW, starlightW, dawnWeight, Math.max(overcast, snowfall * 0.7), camera.position.x - groups.midground.position.x);
       diorama.animate(time, reducedMotion, grade, sunsetW, starlightW, activity, traveler.x, interval, dog.x, Math.max(overcast, snowfall * 0.7));
       weatherLayer.animate({
         weather, dawnWeight, time, dt: interval, reducedMotion, grade,
@@ -4661,7 +4844,7 @@ export async function createWorld(canvas, initialScene) {
         travelerLight,
         dogLight,
       });
-      postPipeline.render(scene, camera, sunsetW, starlightW);
+      postPipeline.render(scene, camera, sunsetW, starlightW, dawnWeight);
     }
 
     return {
