@@ -33,7 +33,8 @@ const freezeAll = (list) => Object.freeze(list.map((item) => Object.freeze({
 
 // sprite: h is the drawn height in world units, aspect is width / height, y lifts it off the
 // path, back is how far behind the walking line it stands (drawn a little smaller and hazier).
-// motion: breathe | bob | flutter | sway | hop | swim
+// motion: breathe | bob | flutter | sway | hop | swim. water: swims in the canal behind the
+// path (the background layer), with a soft reflection, rather than standing on the walkway.
 const SUBJECTS = [
   // Whispering Woods
   {
@@ -83,13 +84,13 @@ const SUBJECTS = [
     id: 'water-ducklings', sceneId: 'water-city', kind: 'animal', x: 4.0, subject: 'the ducklings', weather: ['rain'],
     name: 'Mallard and ducklings', hint: 'Only in the rain',
     body: 'A mother duck and four ducklings, delighted with the rain, paddling in a tidy line.',
-    sprite: { h: 0.46, aspect: 2.4, y: 0.02, motion: 'swim' },
+    sprite: { h: 0.5, aspect: 2.4, y: 0.47, motion: 'swim', water: true },
   },
   {
     id: 'water-swan', sceneId: 'water-city', kind: 'animal', x: 8.6, subject: 'the swan', times: ['dawn', 'daylight', 'sunset'], rare: true,
     name: 'Mute swan', hint: 'Rare. Glides through by day',
     body: 'It drifted under the bridge without a ripple, as if the canal were made just for it.',
-    sprite: { h: 0.72, aspect: 1.2, y: 0.02, motion: 'swim' },
+    sprite: { h: 0.56, aspect: 1.2, y: 0.46, motion: 'swim', water: true },
   },
   // Starfall Dunes
   {

@@ -4269,7 +4269,7 @@ export async function createWorld(canvas, initialScene) {
     const shoreRipples = createShoreRipples(groups, quad, sharedTextures, trackResource);
     const postPipeline = createPostPipeline(renderer, trackResource);
     const weatherLayer = createWeather(groups, quad, trackResource);
-    const findSubjects = createFindSubjects(groups.gameplay, quad, sharedTextures.sparkle);
+    const findSubjects = createFindSubjects(groups, quad, sharedTextures.sparkle);
     const noFinds = new Set();
     findSubjectsRef = findSubjects;
 
@@ -4433,7 +4433,7 @@ export async function createWorld(canvas, initialScene) {
       momentEffects.reset();
       dustPuffs.setSceneTint(sceneDef.id);
       shoreRipples.configure(sceneDef);
-      findSubjects.configure(sceneDef.id);
+      findSubjects.configure(sceneDef.id, activeParallax);
     }
 
     const SCENE_EFFECT_ASSETS = {
@@ -4633,7 +4633,7 @@ export async function createWorld(canvas, initialScene) {
         weather, dawnWeight, time, dt: interval, reducedMotion, grade,
         view: { x: camera.position.x, width: camera.right - camera.left, top: camera.position.y + camera.top, bottom: camera.position.y + camera.bottom },
       });
-      findSubjects.animate({ visible: finds, collected, time, dt: interval, reducedMotion, grade, activity, activityTime });
+      findSubjects.animate({ visible: finds, collected, time, dt: interval, reducedMotion, grade, activity, activityTime, travelerX: traveler.x });
       shoreRipples.animate({ traveler, dt: interval, reducedMotion, grade, starlightWeight: starlightW });
       momentEffects.animate({ activity, activityTime, traveler, time, reducedMotion, grade });
       dustPuffs.animate({ traveler, dt: interval, reducedMotion, grade });
