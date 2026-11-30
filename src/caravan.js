@@ -40,7 +40,17 @@ const CAMELS = [
     phase: 0.31,
   },
 ];
-const HANDLER = { box: [780, 40, 960, 360], lantern: { box: [912, 54, 950, 132], pivot: [931, 56] } };
+const HANDLER = {
+  box: [740, 40, 960, 360],
+  lantern: { box: [912, 54, 950, 132], pivot: [931, 56] },
+  // The painted front boot (with a little of the shin) is cut out and reused for both feet,
+  // which step out from under the robe. The ankle sits at boot pixel (19, 0) and the sole on the ground.
+  boot: { box: [828, 321, 878, 347], ankle: [13, 0] },
+  // Everything below this line, which follows the robe's hem, is cleared so the redrawn feet can walk.
+  clear: [[745, 303], [768, 303], [780, 314], [800, 321], [830, 321], [858, 318], [866, 318], [866, 334], [885, 334], [885, 360], [745, 360]],
+  // The robe hangs over the hips here; feet step around this point.
+  hip: [808, 300],
+};
 
 function makeCanvas(w, h) {
   const c = document.createElement('canvas');
@@ -91,6 +101,20 @@ function footAt(leg, p, stride, lift) {
   const t = (p - STANCE) / (1 - STANCE);
   const e = t * t * (3 - 2 * t);
   return [hx + stride * (e - 0.5), GROUND - lift * Math.sin(Math.PI * t), Math.sin(Math.PI * t)];
+}
+
+const HANDLER_STANCE = 0.6;
+
+// Ankle position of one of the handler's feet at phase p (0..1): planted and sliding back, then lifted forward.
+function handlerFoot(p, stride) {
+  const hx = HANDLER.hip[0] + 6;
+  if (p < HANDLER_STANCE) {
+    const t = p / HANDLER_STANCE;
+    return [hx + stride * (0.5 - t), GROUND + 1, 0];
+  }
+  const t = (p - HANDLER_STANCE) / (1 - HANDLER_STANCE);
+  const e = t * t * (3 - 2 * t);
+  return [hx + stride * (e - 0.5), GROUND + 1 - 9 * Math.sin(Math.PI * t), Math.sin(Math.PI * t)];
 }
 
 function solveKnee([hx, hy], [fx, fy], [l1, l2], bend) {
@@ -144,9 +168,10 @@ function drawLeg(ctx, leg, hip, foot, swing) {
   // The lower bone ends at the fetlock just above the pad.
   const fet = [foot[0] - 2 * leg.bend, foot[1] - 9];
   const knee = [kx, ky];
-  const shade = leg.near ? ['#4e5280', '#3b3e66', '#7473a2'] : ['#373a5e', '#2c2f50', '#474a72'];
+  // Colours sampled from the painted legs they replace, so the new legs match the bodies.
+  const shade = leg.near ? ['#433a50', '#2e2a3e', '#62525f'] : ['#342e42', '#24212f', '#4a3f4d'];
   // One dark silhouette pass, then the colour on top, so the outline wraps the whole leg.
-  ctx.fillStyle = '#1d1e32';
+  ctx.fillStyle = '#1a1622';
   legShapes(ctx, leg, hip, knee, fet, foot, swing, 4);
   const g = ctx.createLinearGradient(hip[0] - 16, 0, hip[0] + 16, 0);
   g.addColorStop(0, shade[1]);
@@ -156,7 +181,7 @@ function drawLeg(ctx, leg, hip, foot, swing) {
   legShapes(ctx, leg, hip, knee, fet, foot, swing, 0);
   // A soft light edge down the front of near legs, like the painted ones.
   if (leg.near) {
-    ctx.strokeStyle = 'rgba(160, 156, 204, 0.35)';
+    ctx.strokeStyle = 'rgba(150, 126, 140, 0.32)';
     ctx.lineWidth = 2.4;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -181,6 +206,28 @@ export function createCaravanRig(image, scale = 2 / 3) {
   bctx.putImageData(pixels, 0, 0);
   bctx.clearRect(...HANDLER.lantern.box.slice(0, 2), HANDLER.lantern.box[2] - HANDLER.lantern.box[0], HANDLER.lantern.box[3] - HANDLER.lantern.box[1]);
 
+  // Boots: cut the front one (minus the tip of the staff that crosses it), then clear both painted
+  // boots so the redrawn feet can walk.
+  const boot = cutPiece(base, HANDLER.boot.box);
+  {
+    const b = boot.getContext('2d');
+    const [bx0, by0] = HANDLER.boot.box;
+    b.clearRect(864 - bx0, 0, boot.width, 334 - by0);
+  }
+  const farBoot = makeCanvas(boot.width, boot.height);
+  {
+    const f = farBoot.getContext('2d');
+    f.drawImage(boot, 0, 0);
+    f.globalCompositeOperation = 'source-atop';
+    f.fillStyle = 'rgba(12, 8, 20, 0.38)';
+    f.fillRect(0, 0, boot.width, boot.height);
+  }
+  bctx.save();
+  bctx.globalCompositeOperation = 'destination-out';
+  bctx.beginPath();
+  HANDLER.clear.forEach(([x, y], i) => (i ? bctx.lineTo(x, y) : bctx.moveTo(x, y)));
+  bctx.fill();
+  bctx.restore();
   const handler = cutPiece(base, HANDLER.box);
   const camels = CAMELS.map((camel) => {
     const xs = camel.belly.map(([x]) => x);
@@ -262,6 +309,23 @@ export function createCaravanRig(image, scale = 2 / 3) {
     const hp = still ? 0 : cycle * 1.35 + 0.2;
     const hb = still ? 0 : -2.4 * Math.abs(Math.sin(Math.PI * hp * 2));
     const tilt = still ? 0 : 0.012 * Math.sin(Math.PI * 2 * hp);
+    // His feet step out from under the robe: each plants and slides back while the other swings
+    // forward, half a cycle apart. The far foot is drawn first, a shade darker.
+    const handlerStride = (CARAVAN_CYCLE_PX / 1.35) * HANDLER_STANCE;
+    for (const [side, offset] of [['far', 0.5], ['near', 0]]) {
+      const p = still ? (side === 'far' ? 0.2 : 0.7) : (((hp + offset) % 1) + 1) % 1;
+      const [fx, fy, swing] = handlerFoot(p, handlerStride);
+      const [ax, ay] = HANDLER.boot.ankle;
+      // A dark trouser leg from under the robe down to the boot.
+      ctx.fillStyle = side === 'far' ? '#1c1726' : '#272033';
+      taper(ctx, [HANDLER.hip[0] + (fx - HANDLER.hip[0]) * 0.35, HANDLER.hip[1] + hb], [fx, fy - 26], 16, 11);
+      ctx.fill();
+      ctx.save();
+      ctx.translate(fx, fy - 26);
+      ctx.rotate(-0.22 * swing);
+      ctx.drawImage(side === 'far' ? farBoot : boot, -ax, -ay);
+      ctx.restore();
+    }
     ctx.save();
     ctx.translate(870, GROUND + hb);
     ctx.rotate(tilt);
