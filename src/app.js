@@ -20,7 +20,7 @@ import { DEFAULT_SETTINGS, loadSave, saveGame } from './storage.mjs';
 import { createAudio } from './audio.js';
 import { ALL_FINDS, WEATHER_NAMES, findsForScene, rollWeather, stepWeather, weatherAllowed } from './finds.mjs';
 import { sketchCanvas } from './sketches.js';
-import { chapterCard } from './chapter.mjs';
+import { chapterCard, chapterRoman } from './chapter.mjs';
 
 const byId = (id) => document.getElementById(id);
 const title = byId('title-screen');
@@ -129,6 +129,7 @@ function syncSceneLabels() {
   const scene = getScene(game.location);
   byId('chapter-name').textContent = scene.name;
   byId('location-name').textContent = scene.name;
+  byId('location-numeral').textContent = chapterRoman(SCENE_LIST.findIndex((entry) => entry.id === scene.id));
   canvas.setAttribute('aria-label', `Side view of ${scene.name}`);
   syncPresetLabel();
 }

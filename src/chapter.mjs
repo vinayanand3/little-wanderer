@@ -15,10 +15,13 @@ const DEFAULT_TIMES = Object.freeze({
   dawn: 'at first light',
 });
 
+export function chapterRoman(index) {
+  return Number.isInteger(index) && index >= 0 && index < NUMERALS.length ? NUMERALS[index] : '';
+}
+
 export function chapterNumeral(index) {
-  return Number.isInteger(index) && index >= 0 && index < NUMERALS.length
-    ? `Chapter ${NUMERALS[index]}`
-    : 'Chapter';
+  const roman = chapterRoman(index);
+  return roman ? `Chapter ${roman}` : 'Chapter';
 }
 
 // "Along the river, at first light" or, in weather, "Along the river, at first light, in soft rain".

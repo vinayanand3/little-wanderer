@@ -2143,7 +2143,29 @@ function drawRippleRing(ctx, w, h) {
 
 // --- Ambient particles (midground + foreground depth) ---
 
-function createEffects(groups, plane, sharedTextures) {
+// A gust of wind drawn as a soft, curling ribbon that sweeps across and dissolves.
+const windRibbonFragment = `
+  uniform float progress;
+  uniform float opacity;
+  uniform float seed;
+  uniform vec3 color;
+  varying vec2 vUv;
+  float strand(float x, float y, float offset, float width) {
+    float curve = 0.5 + 0.26 * sin(x * 5.2 + seed) * sin(x * 2.1 + seed * 1.7) + 0.1 * sin(x * 11.0 + seed * 3.1) + offset;
+    float thick = width * (0.35 + 0.65 * sin(x * 3.14159));
+    return 1.0 - smoothstep(thick * 0.35, thick, abs(y - curve));
+  }
+  void main() {
+    float x = vUv.x;
+    float head = progress * 1.5;
+    float tail = head - 0.6;
+    float sweep = smoothstep(tail, tail + 0.28, x) * (1.0 - smoothstep(head - 0.08, head, x));
+    float line = strand(x, vUv.y, 0.0, 0.05) + strand(x, vUv.y, 0.07, 0.028) * 0.55;
+    gl_FragColor = vec4(color, min(1.0, line) * sweep * opacity);
+  }
+`;
+
+function createEffects(groups, plane, sharedTextures, trackResource = (value) => value) {
   const rng = seededRandom();
 
   const makeDriftPool = (group, count, order, speedScale) =>
@@ -2217,6 +2239,29 @@ function createEffects(groups, plane, sharedTextures) {
   });
   let bokehAmount = 0;
   let bokehScene = 1;
+
+  // Wind ribbons: one gust at a time sweeps through the middle distance every several seconds.
+  const ribbons = Array.from({ length: 2 }, (_, index) => {
+    const item = plane(groups.midground, sharedTextures.pollen, 0, 0, 1, 1, 20);
+    item.material = trackResource(new THREE.ShaderMaterial({
+      uniforms: {
+        progress: { value: 0 },
+        opacity: { value: 0 },
+        seed: { value: index * 2.3 },
+        color: { value: new THREE.Color(0xfffaf0) },
+      },
+      vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: windRibbonFragment,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    }));
+    item.visible = false;
+    return { item, age: 0, life: 0, active: false };
+  });
+  let nextGust = 4;
+  let windScene = 1;
+  let windCameraX = 0;
   let duskAmount = 0;
 
   let ambientMode = 'woods';
@@ -2287,6 +2332,9 @@ function createEffects(groups, plane, sharedTextures) {
     butterfliesX = typeof sceneDef?.effects?.butterfliesX === 'number' ? sceneDef.effects.butterfliesX : -3;
     firefliesEnabled = Boolean(sceneDef?.atmosphere?.fireflies);
     bokehScene = Number.isFinite(sceneDef?.atmosphere?.bokeh) ? sceneDef.atmosphere.bokeh : 1;
+    windScene = Number.isFinite(sceneDef?.atmosphere?.wind) ? sceneDef.atmosphere.wind : 1;
+    for (const r of ribbons) { r.active = false; r.item.visible = false; }
+    nextGust = 3;
     const showButterflies = ambientMode === 'woods';
     for (const entry of butterflies) entry.butterfly.visible = showButterflies;
     configurePool(midDrift, ambientMode, false);
@@ -2366,7 +2414,41 @@ function createEffects(groups, plane, sharedTextures) {
     }
   }
 
-  function animate(time, reducedMotion, activity, dt, grade, sunsetWeight = 0, starlightWeight = 0, dawnWeight = 0, overcast = 0) {
+  function animateWind(reducedMotion, dt, starlightWeight, overcast) {
+    const strength = reducedMotion ? 0 : windScene * (1 - starlightWeight * 0.85) * (1 - overcast * 0.6);
+    nextGust -= dt;
+    if (nextGust <= 0 && strength > 0.05) {
+      const idle = ribbons.find((r) => !r.active);
+      if (idle) {
+        idle.active = true;
+        idle.age = 0;
+        idle.life = 3.6 + rng() * 1.6;
+        const width = 5 + rng() * 3;
+        idle.item.scale.set(width, 0.9 + rng() * 0.6, 1);
+        idle.item.position.set(windCameraX - 4 + rng() * 6, 0.9 + rng() * 2.4, 0);
+        idle.item.material.uniforms.seed.value = rng() * 20;
+      }
+      nextGust = 7 + rng() * 8;
+    }
+    for (const r of ribbons) {
+      if (!r.active) continue;
+      r.age += dt;
+      const t = r.age / r.life;
+      if (t >= 1 || strength <= 0.05) {
+        r.active = false;
+        r.item.visible = false;
+        continue;
+      }
+      r.item.visible = true;
+      r.item.position.x += dt * 0.6;
+      r.item.material.uniforms.progress.value = t;
+      r.item.material.uniforms.opacity.value = 0.42 * strength * Math.sin(Math.PI * Math.min(1, t * 1.15));
+    }
+  }
+
+  function animate(time, reducedMotion, activity, dt, grade, sunsetWeight = 0, starlightWeight = 0, dawnWeight = 0, overcast = 0, cameraX = 0) {
+    windCameraX = cameraX;
+    animateWind(reducedMotion, dt, starlightWeight, overcast);
     animateFireflies(time, reducedMotion, dt, sunsetWeight, starlightWeight);
     animateBokeh(time, reducedMotion, dt, sunsetWeight, starlightWeight, dawnWeight, overcast);
     const observing = activity === 'butterflies' || activity === 'blossoms' || activity === 'constellations';
@@ -4363,7 +4445,7 @@ export async function createWorld(canvas, initialScene) {
     panorama.renderOrder = 0;
     scene.add(panorama);
 
-    const effects = createEffects(groups, plane, sharedTextures);
+    const effects = createEffects(groups, plane, sharedTextures, trackResource);
     diorama = createLivingDiorama(groups, quad, sharedTextures, trackResource);
     const momentEffects = createMomentEffects(groups, quad, sharedTextures, trackResource);
     const dustPuffs = createDustPuffs(groups, quad, sharedTextures, trackResource);
@@ -4728,7 +4810,7 @@ export async function createWorld(canvas, initialScene) {
       const sunsetW = uniforms.sunsetWeight.value;
       const starlightW = uniforms.starlightWeight.value;
 
-      effects.animate(time, reducedMotion, activity, interval, grade, sunsetW, starlightW, dawnWeight, Math.max(overcast, snowfall * 0.7));
+      effects.animate(time, reducedMotion, activity, interval, grade, sunsetW, starlightW, dawnWeight, Math.max(overcast, snowfall * 0.7), camera.position.x - groups.midground.position.x);
       diorama.animate(time, reducedMotion, grade, sunsetW, starlightW, activity, traveler.x, interval, dog.x, Math.max(overcast, snowfall * 0.7));
       weatherLayer.animate({
         weather, dawnWeight, time, dt: interval, reducedMotion, grade,

@@ -214,12 +214,27 @@ body.reduced-motion #chapter-card .card-rule{animation:none}
 @media (max-height:500px){#chapter-card{top:16%}#chapter-card .card-rule{margin:.6rem auto .5rem}}
 @media (orientation:portrait) and (max-width:520px){#chapter-card{top:30%}}
 
-/* Softer HUD: warm frosted glass that lets the painting show through, instead of solid dark boxes. */
-.location,.key-bar,#prompt,#mode-note,.icon{background:#2a1d1259;border-color:#ffe6c22e;-webkit-backdrop-filter:blur(10px) saturate(1.15);backdrop-filter:blur(10px) saturate(1.15);box-shadow:0 .4rem 1.4rem #140c0533,inset 0 1px 0 #fff3dc1f}
-.location{border-radius:.85rem}
-.key-bar{border-radius:999px;padding:.25rem .55rem}
-.icon{border-radius:999px}
-#prompt{border-radius:999px;padding:.55rem 1.05rem}
-#prompt kbd{border-radius:999px;min-width:1.5em;text-align:center}
-#mode-note{border-radius:999px}
-.icon:hover,.key-bar button:hover{background:#6a4a2c66}
+/* Quiet HUD: no boxes over the painting. Small tracked serif capitals with a soft shadow,
+   a thin gold rule under the place name, bare icon glyphs, and prompts that read like captions. */
+#hud{text-shadow:0 0 .9rem #1a0f07aa,0 1px 3px #1a0f07cc}
+.location,.key-bar,#prompt,#mode-note,.icon{background:transparent;border-color:transparent;box-shadow:none}
+.location{padding:.2rem 0;gap:.55rem;align-items:flex-start}
+.location svg{width:1rem;height:1rem;margin-top:.12rem;filter:drop-shadow(0 1px 3px #1a0f07cc)}
+.location > div{display:grid;grid-template-columns:auto 1fr;column-gap:.55rem;align-items:baseline}
+.location > div::after{content:"";grid-column:1/-1;grid-row:2;align-self:start;width:min(11rem,40vw);height:1px;margin:.42rem 0 .3rem;background:linear-gradient(90deg,#ffe2b0cc,#ffe2b000);box-shadow:0 1px 3px #1a0f0766}
+#location-numeral{font-family:Fraunces,Georgia,serif;font-weight:400;font-size:.74rem;letter-spacing:.2em;color:#ffe2b0}
+#location-numeral:empty{display:none}
+.location span{font-size:.8rem;letter-spacing:.24em;text-transform:uppercase;color:#fff3dd}
+.location small{grid-column:1/-1;font-size:.6rem;letter-spacing:.22em;color:#f6dfbd;opacity:.88}
+#location-numeral:empty + span{grid-column:1/-1}
+.icon{width:2.4rem;height:2.4rem;border-radius:999px;color:#fff3dd}
+.icon svg{filter:drop-shadow(0 1px 3px #1a0f07cc)}
+.icon:hover,.key-bar button:hover{background:#2a1d1233;border-color:#ffe6c233}
+.key-bar{gap:.15rem;padding:0;font-size:.66rem;letter-spacing:.16em;text-transform:uppercase;color:#fff3dd;opacity:.86}
+.key-bar button{text-transform:inherit;letter-spacing:inherit}
+.key-bar kbd{letter-spacing:0;border-color:#ffe6c255;background:#1a0f0726}
+#prompt{padding:.35rem .6rem;font-size:.78rem;letter-spacing:.2em;text-transform:uppercase;color:#fff6e6;text-shadow:0 0 1rem #1a0f07cc,0 1px 3px #1a0f07}
+#prompt kbd{border-radius:999px;min-width:1.7em;text-align:center;letter-spacing:0;background:#1a0f0740;border-color:#ffe6c288}
+#mode-note{font-size:.74rem;letter-spacing:.18em;text-transform:uppercase;text-shadow:0 0 1rem #1a0f07cc,0 1px 3px #1a0f07}
+body.touch .key-bar button{border:1px solid #ffe6c233;background:#2a1d1233;border-radius:999px}
+@media (max-height:500px){.location span{font-size:.72rem}.location small{font-size:.54rem}}
