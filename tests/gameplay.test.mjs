@@ -103,8 +103,10 @@ test('holding outward traverses seamlessly across all five worlds in either dire
   assert.equal(getAdjacentScene({ location: 'sunset-village' }, 1).id, 'woods');
   assert.equal(stepPreset('daylight', 1), 'sunset');
   assert.equal(stepPreset('sunset', 1), 'starlight');
-  assert.equal(stepPreset('starlight', 1), 'daylight');
-  assert.equal(stepPreset('daylight', -1), 'starlight');
+  assert.equal(stepPreset('starlight', 1), 'dawn');
+  assert.equal(stepPreset('dawn', 1), 'daylight');
+  assert.equal(stepPreset('daylight', -1), 'dawn');
+  assert.equal(stepPreset('dawn', -1), 'starlight');
   assert.equal(stepPreset('starlight', -1), 'sunset');
   assert.equal(stepPreset('sunset', -1), 'daylight');
   assert.equal(stepPreset('invalid', 1), 'sunset');
@@ -194,13 +196,13 @@ test('companion remains within bounds when the traveler moves end to end', () =>
 test('pet can be repeated and records one memory', () => {
   const state = createGame();
   assert.equal(getPrompt(state)?.id, 'pet');
-  assert.deepEqual(press(state, { interactPressed: true }), { memory: 'pet', action: 'pet' });
+  assert.deepEqual(press(state, { interactPressed: true }), { memory: 'pet', action: 'pet', find: null });
   assert.equal(state.traveler.animation, 'pet');
   progress(state, 1);
   assert.equal(state.dog.animation, 'wag');
   progress(state, 2);
   assert.equal(state.activity, null);
-  assert.deepEqual(press(state, { interactPressed: true }), { memory: null, action: 'pet' });
+  assert.deepEqual(press(state, { interactPressed: true }), { memory: null, action: 'pet', find: null });
   assert.deepEqual(state.memories, ['pet']);
   press(state, { direction: 1 });
   assert.equal(state.activity, null);
@@ -244,7 +246,7 @@ test('nearest interaction selects butterflies and remains repeatable after cance
 test('Whispering Woods bird and leaf interactions animate poses, complete cleanly, and record unique memories', () => {
   const birdState = createGame({ x: LANDMARKS.bird - 0.25 });
   assert.equal(getPrompt(birdState)?.id, 'bird');
-  assert.deepEqual(press(birdState, { interactPressed: true }), { memory: 'bird', action: 'bird' });
+  assert.deepEqual(press(birdState, { interactPressed: true }), { memory: 'bird', action: 'bird', find: null });
   assert.equal(birdState.activity, 'bird');
   assert.equal(birdState.traveler.animation, 'pet');
   assert.equal(birdState.traveler.facing, 1);
@@ -254,12 +256,12 @@ test('Whispering Woods bird and leaf interactions animate poses, complete cleanl
   progress(birdState, 2.5);
   assert.equal(birdState.activity, null);
   assert.equal(birdState.traveler.animation, 'idle');
-  assert.deepEqual(press(birdState, { interactPressed: true }), { memory: null, action: 'bird' });
+  assert.deepEqual(press(birdState, { interactPressed: true }), { memory: null, action: 'bird', find: null });
   assert.deepEqual(birdState.memories, ['bird']);
 
   const leafState = createGame({ x: LANDMARKS.leaf + 0.25 });
   assert.equal(getPrompt(leafState)?.id, 'leaf');
-  assert.deepEqual(press(leafState, { interactPressed: true }), { memory: 'leaf', action: 'leaf' });
+  assert.deepEqual(press(leafState, { interactPressed: true }), { memory: 'leaf', action: 'leaf', find: null });
   assert.equal(leafState.activity, 'leaf');
   assert.equal(leafState.traveler.animation, 'pet');
   assert.equal(leafState.traveler.facing, -1);

@@ -42,3 +42,7 @@ The traveler and the dog were redrawn on November 29, 2026. Vinay generated the 
 - `characters/dog/idle.webp`, `sit.webp`, `sniff.webp` and `happy.webp`: single poses. `walk.webp` is the first trot frame.
 
 Each image was cut out from its white background, cleaned of white fringe, scaled to a shared size and encoded to WebP. The source images, and the turnaround sheets used as references, are kept outside the repo in the project's shared files (`little-wanderer/new-art/characters/`).
+
+## Collection sketches and weather (code-drawn)
+
+The 24 animals and flowers in the journal collection (owl, fox, kingfisher, red panda, morning glories and the rest) are original drawings made in code with the Canvas 2D API in `src/sketches.js`, added on November 30, 2026. Rain streaks, snowflakes and dawn mist are drawn the same way in `src/weather.js`. No image files or third-party art are involved.

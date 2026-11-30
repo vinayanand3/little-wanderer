@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { createActors } from './animation.js';
 import { createCaravanRig } from './caravan.js';
 import { DEFAULT_SCENE_ID, getScene } from './scenes/index.mjs';
+import { createWeather } from './weather.js';
+import { createFindSubjects } from './find-subjects.js';
 
 const LAYER_NAMES = ['sky', 'far', 'background', 'midground', 'gameplay', 'foreground', 'near'];
 const DEFAULT_PARALLAX = {
@@ -18,7 +20,19 @@ const DEFAULT_TONES = {
   daylight: 0xffffff,
   sunset: 0xffd7b0,
   starlight: 0x809bc0,
+  // Dawn: a cool, rosy morning light.
+  dawn: 0xf0d6dc,
 };
+// How far each light leans toward the sunset and starlight looks: dawn borrows a little of both.
+const LIGHT_WEIGHTS = {
+  daylight: [0, 0, 0],
+  sunset: [1, 0, 0],
+  starlight: [0, 1, 0],
+  dawn: [0.32, 0.16, 1],
+};
+// Rain greys the light; snow cools and brightens it.
+const RAIN_TINT = 0xbfc7d2;
+const SNOW_TINT = 0xe2e9f4;
 
 const MAX_GLOW_SPOTS = 4;
 const MAX_WINDOWS = 16;
@@ -77,6 +91,7 @@ const plateFragment = `
   uniform vec4 windowRects[${MAX_WINDOWS}];
   uniform float windowCount;
   uniform float depthBlur;
+  uniform vec4 weatherMix;
   varying vec2 sceneryPosition;
 
   float band(float v, float a, float b, float softness) {
@@ -425,14 +440,35 @@ const plateFragment = `
       float veil = exp(-sunDist * sunDist / (r * r * 110.0));
       float breathe = elapsed > 0.0 ? 0.94 + 0.06 * sin(elapsed * 0.7) : 1.0;
       vec3 sunTone = mix(sunColor, vec3(1.0, 0.62, 0.32), sunsetWeight * 0.7);
-      float sunAmount = sunSpot.w * dayAmount * breathe;
+      float sunAmount = sunSpot.w * dayAmount * breathe * max(0.0, 1.0 - weatherMix.x * 0.85 - weatherMix.y * 0.6);
       lit += sunTone * (disc * 0.22 + halo * (0.08 + 0.22 * sunsetWeight) * (0.35 + 0.65 * skyOpen) + veil * (0.03 + 0.05 * sunsetWeight)) * sunAmount;
 
       vec2 moonDelta = vec2((st.x - (1.0 - sunSpot.x)) * 3.0, st.y - 0.79);
       float moonDist = length(moonDelta);
       float moonDisc = smoothstep(0.022, 0.016, moonDist) * skyOpen;
       float moonHalo = exp(-moonDist * moonDist / 0.006);
-      lit += vec3(0.78, 0.85, 1.0) * (moonDisc * 0.55 + moonHalo * 0.10) * starlightWeight;
+      lit += vec3(0.78, 0.85, 1.0) * (moonDisc * 0.55 + moonHalo * 0.10) * starlightWeight * (1.0 - weatherMix.x * 0.8);
+    }
+
+    // Weather and dawn. Rain: a soft grey sky, a hidden sun and darker, wetter ground with a
+    // faint sheen. Snow: cooler, paler light with snow settling in patches on the land.
+    // Dawn: a rosy lift in the sky and a mist resting low over the land.
+    if (weatherMix.x > 0.001 || weatherMix.y > 0.001 || weatherMix.z > 0.001) {
+      float weatherLum = dot(lit, vec3(0.299, 0.587, 0.114));
+      float land = (1.0 - skyOpen) * smoothstep(0.12, 0.22, st.y);
+      float rainW = weatherMix.x;
+      lit = mix(lit, vec3(weatherLum) * vec3(0.93, 0.97, 1.04), rainW * 0.42);
+      lit = mix(lit, vec3(0.62, 0.66, 0.72) * (0.55 + 0.6 * weatherLum), rainW * skyOpen * 0.45);
+      lit *= 1.0 - rainW * land * 0.12;
+      float snowW = weatherMix.y;
+      lit = mix(lit, vec3(weatherLum) * vec3(0.96, 0.99, 1.06) + 0.05, snowW * 0.38);
+      // A soft, broad brightening of the land, as if dusted over; no hard patches.
+      float dusting = valueNoise(vec2(st.x * 9.0, st.y * 5.0)) * 0.5 + 0.5;
+      lit = mix(lit, vec3(0.90, 0.93, 0.98) * tint * (0.75 + 0.25 * weatherLum), snowW * land * dusting * 0.24);
+      float dawnW = weatherMix.z;
+      float lowMist = exp(-pow((st.y - 0.33) / 0.09, 2.0)) * (1.0 - skyOpen * 0.5);
+      lit = mix(lit, lit * vec3(1.03, 0.95, 1.02) + vec3(0.03, 0.015, 0.04), dawnW * skyOpen * 0.8);
+      lit += vec3(0.12, 0.11, 0.13) * lowMist * dawnW;
     }
 
     // Darker, warmer framing below the path, like foliage between the viewer and the trail.
@@ -2346,6 +2382,7 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
   const cloudDay = new THREE.Color(0xfffaf0);
   const cloudSunset = new THREE.Color(0xffcca0);
   const cloudNight = new THREE.Color(0x4a618a);
+  const cloudOvercast = new THREE.Color(0xa9b2bd);
 
   function addSceneMesh(group, material, x, y, w, h, order) {
     sceneResources.add(material);
@@ -3364,7 +3401,7 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
     }
   }
 
-  function animate(time, reducedMotion, grade, sunsetWeight, starlightWeight, activity, travelerX, dt, dogX = -99) {
+  function animate(time, reducedMotion, grade, sunsetWeight, starlightWeight, activity, travelerX, dt, dogX = -99, overcast = 0) {
     const elapsedVal = reducedMotion ? 0 : time;
 
     // 1. Drifting sky clouds
@@ -3378,12 +3415,14 @@ function createLivingDiorama(groups, quad, sharedTextures, trackResource) {
         c.mesh.position.x = c.x;
       }
       c.material.color.copy(cloudColor);
-      c.material.opacity = c.baseOpacity * dunesDim * (1 - starlightWeight * 0.42);
+      // Under rain or snow the wisps thicken into a soft grey cover.
+      c.material.color.lerp(cloudOvercast, overcast * 0.6);
+      c.material.opacity = c.baseOpacity * dunesDim * (1 - starlightWeight * 0.42) * (1 + overcast * 0.9);
     }
 
     // 2. Atmospheric light shafts (fade out in Starlight and in Starfall Dunes)
     const shaftVisible = activeSceneId !== 'starfall-dunes' && starlightWeight < 0.98;
-    const shaftFactor = (1 - starlightWeight) * (1 + sunsetWeight * 0.25);
+    const shaftFactor = (1 - starlightWeight) * (1 + sunsetWeight * 0.25) * (1 - overcast * 0.85);
     for (const s of shafts) {
       s.mesh.visible = shaftVisible;
       if (!shaftVisible) continue;
@@ -4046,11 +4085,13 @@ export async function createWorld(canvas, initialScene) {
   let currentScene = resolveScene(initialScene);
   let sceneRequestId = 0;
   let assetsMissing = [];
+  let findSubjectsRef = null;
 
   const dispose = () => {
     if (disposed) return;
     disposed = true;
     diorama?.dispose();
+    findSubjectsRef?.dispose();
     actors?.dispose();
     if (activePainting && activePainting !== fallbackTexture) {
       activePainting.dispose();
@@ -4165,7 +4206,16 @@ export async function createWorld(canvas, initialScene) {
       daylight: new THREE.Color(DEFAULT_TONES.daylight),
       sunset: new THREE.Color(DEFAULT_TONES.sunset),
       starlight: new THREE.Color(DEFAULT_TONES.starlight),
+      dawn: new THREE.Color(DEFAULT_TONES.dawn),
     };
+    const rainTint = new THREE.Color(RAIN_TINT);
+    const snowTint = new THREE.Color(SNOW_TINT);
+    const toneTarget = new THREE.Color();
+    const weatherTone = new THREE.Color();
+    const whiteTone = new THREE.Color(0xffffff);
+    let overcast = 0;
+    let snowfall = 0;
+    let dawnWeight = 0;
     let activeParallax = { ...DEFAULT_PARALLAX };
     let activePathPosition = currentScene.pathPosition ?? 0.19;
 
@@ -4196,6 +4246,7 @@ export async function createWorld(canvas, initialScene) {
       windowRects: { value: Array.from({ length: MAX_WINDOWS }, () => new THREE.Vector4(0, 0, 0.01, 0.01)) },
       windowCount: { value: 0 },
       depthBlur: { value: 1 },
+      weatherMix: { value: new THREE.Vector4(0, 0, 0, 0) },
     };
 
     const paintingMaterial = trackResource(new THREE.ShaderMaterial({
@@ -4217,6 +4268,10 @@ export async function createWorld(canvas, initialScene) {
     const dustPuffs = createDustPuffs(groups, quad, sharedTextures, trackResource);
     const shoreRipples = createShoreRipples(groups, quad, sharedTextures, trackResource);
     const postPipeline = createPostPipeline(renderer, trackResource);
+    const weatherLayer = createWeather(groups, quad, trackResource);
+    const findSubjects = createFindSubjects(groups.gameplay, quad, sharedTextures.sparkle);
+    const noFinds = new Set();
+    findSubjectsRef = findSubjects;
 
     // Pre-allocated dynamic actor lighting objects (zero per-frame allocations)
     const whiteColor = new THREE.Color(0xffffff);
@@ -4291,6 +4346,7 @@ export async function createWorld(canvas, initialScene) {
       sceneTones.daylight.setHex(tones.daylight ?? DEFAULT_TONES.daylight);
       sceneTones.sunset.setHex(tones.sunset ?? DEFAULT_TONES.sunset);
       sceneTones.starlight.setHex(tones.starlight ?? DEFAULT_TONES.starlight);
+      sceneTones.dawn.setHex(tones.dawn ?? DEFAULT_TONES.dawn);
 
       const sceneParallax = sceneDef.parallax || {};
       activeParallax = { ...DEFAULT_PARALLAX, ...sceneParallax };
@@ -4377,6 +4433,7 @@ export async function createWorld(canvas, initialScene) {
       momentEffects.reset();
       dustPuffs.setSceneTint(sceneDef.id);
       shoreRipples.configure(sceneDef);
+      findSubjects.configure(sceneDef.id);
     }
 
     const SCENE_EFFECT_ASSETS = {
@@ -4474,7 +4531,10 @@ export async function createWorld(canvas, initialScene) {
     ]);
     actors = loadedActors;
 
-    function render({ cameraX, time, reducedMotion, preset, traveler, dog, mode, activity, activityTime = 0, lightBlendRate = 3.8 }) {
+    function render({
+      cameraX, time, reducedMotion, preset, traveler, dog, mode, activity, activityTime = 0, lightBlendRate = 3.8,
+      weather = 'clear', finds = noFinds, collected = noFinds,
+    }) {
       if (disposed) return;
       const width = Math.max(1, canvas.clientWidth);
       const height = Math.max(1, canvas.clientHeight);
@@ -4546,10 +4606,17 @@ export async function createWorld(canvas, initialScene) {
       // A manual change of light settles in about a second; the optional slow day cycle takes about a minute.
       const lightRate = Number.isFinite(lightBlendRate) && lightBlendRate > 0 ? lightBlendRate : 3.8;
       const blend = reducedMotion ? 1 : 1 - Math.exp(-interval * lightRate);
-      grade.lerp(sceneTones[preset] || sceneTones.daylight, blend);
+      // Weather drifts in and out over several seconds, more slowly than a change of light.
+      const weatherRate = reducedMotion ? 60 : 0.45;
+      overcast = THREE.MathUtils.damp(overcast, weather === 'rain' ? 1 : 0, weatherRate, interval);
+      snowfall = THREE.MathUtils.damp(snowfall, weather === 'snow' ? 1 : 0, weatherRate, interval);
+      weatherTone.copy(whiteTone).lerp(rainTint, overcast).multiply(toneTarget.copy(whiteTone).lerp(snowTint, snowfall));
+      toneTarget.copy(sceneTones[preset] || sceneTones.daylight).multiply(weatherTone);
+      grade.lerp(toneTarget, blend);
 
-      const targetSunset = preset === 'sunset' ? 1 : 0;
-      const targetStarlight = preset === 'starlight' ? 1 : 0;
+      const [targetSunset, targetStarlight, targetDawn] = LIGHT_WEIGHTS[preset] || LIGHT_WEIGHTS.daylight;
+      dawnWeight = reducedMotion ? targetDawn : THREE.MathUtils.damp(dawnWeight, targetDawn, lightRate, interval);
+      uniforms.weatherMix.value.set(overcast, snowfall, dawnWeight, 0);
       uniforms.sunsetWeight.value = reducedMotion
         ? targetSunset
         : THREE.MathUtils.damp(uniforms.sunsetWeight.value, targetSunset, lightRate, interval);
@@ -4561,7 +4628,12 @@ export async function createWorld(canvas, initialScene) {
       const starlightW = uniforms.starlightWeight.value;
 
       effects.animate(time, reducedMotion, activity, interval, grade, sunsetW, starlightW);
-      diorama.animate(time, reducedMotion, grade, sunsetW, starlightW, activity, traveler.x, interval, dog.x);
+      diorama.animate(time, reducedMotion, grade, sunsetW, starlightW, activity, traveler.x, interval, dog.x, Math.max(overcast, snowfall * 0.7));
+      weatherLayer.animate({
+        weather, dawnWeight, time, dt: interval, reducedMotion, grade,
+        view: { x: camera.position.x, width: camera.right - camera.left, top: camera.position.y + camera.top, bottom: camera.position.y + camera.bottom },
+      });
+      findSubjects.animate({ visible: finds, collected, time, dt: interval, reducedMotion, grade, activity, activityTime });
       shoreRipples.animate({ traveler, dt: interval, reducedMotion, grade, starlightWeight: starlightW });
       momentEffects.animate({ activity, activityTime, traveler, time, reducedMotion, grade });
       dustPuffs.animate({ traveler, dt: interval, reducedMotion, grade });

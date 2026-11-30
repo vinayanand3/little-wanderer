@@ -24,10 +24,10 @@ function memoryStorage() {
 
 test('save round-trips safe position, known memories and settings', () => {
   const storage = memoryStorage();
-  const state = createGame({ x: 3.5, memories: ['pet'] });
-  const settings = { ...DEFAULT_SETTINGS, muted: true, preset: 'starlight', reducedMotion: true };
+  const state = createGame({ x: 3.5, memories: ['pet'], collection: ['woods-owl'] });
+  const settings = { ...DEFAULT_SETTINGS, muted: true, preset: 'dawn', weather: 'snow', reducedMotion: true };
   assert.equal(saveGame(storage, state, settings), true);
-  assert.deepEqual(loadSave(storage), { version: 1, location: 'woods', x: 3.5, memories: ['pet'], settings });
+  assert.deepEqual(loadSave(storage), { version: 1, location: 'woods', x: 3.5, memories: ['pet'], collection: ['woods-owl'], settings });
 });
 
 test('save round-trips across all five scenes and validates memories from every world', () => {
@@ -44,6 +44,7 @@ test('save round-trips across all five scenes and validates memories from every 
       location: scene.id,
       x: 2.25,
       memories: allIds,
+      collection: [],
       settings: DEFAULT_SETTINGS,
     });
   }
@@ -70,8 +71,11 @@ test('malformed values are sanitized and unsafe positions are clamped', () => {
     location: 'woods',
     x: 999,
     memories: ['pet', 'pet', 'toString', 'constructor', 'waterfall', 'lantern', 'koi', '???', null],
-    settings: { music: -1, ambience: 2, effects: '.5', muted: 'true', preset: 'invalid', hideHud: true },
+    collection: ['woods-owl', 'woods-owl', 'toString', 'pet', 'dunes-stars', 7],
+    settings: { music: -1, ambience: 2, effects: '.5', muted: 'true', preset: 'invalid', weather: 'hail', hideHud: true },
   });
+  assert.deepEqual(save.collection, ['woods-owl', 'dunes-stars']);
+  assert.deepEqual(normalizeSave({ version: 1, location: 'woods' }).collection, []);
   assert.equal(save.x, BOUNDS.max);
   assert.deepEqual(save.memories, ['pet', 'waterfall', 'lantern', 'koi']);
   assert.deepEqual(save.settings, { ...DEFAULT_SETTINGS, music: 0, ambience: 1, hideHud: true });

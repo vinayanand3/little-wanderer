@@ -8,6 +8,17 @@ import {
   isValidSceneId,
   woods,
 } from './scenes/index.mjs';
+import {
+  ALL_FINDS,
+  FIND_MOMENTS,
+  FIND_SUBJECTS,
+  REST_MOMENT_SECONDS,
+  isValidTime,
+  isValidWeather,
+  matchesConditions,
+  rollRareFinds,
+  visibleSubjects,
+} from './finds.mjs';
 
 export {
   ALL_MEMORIES,
@@ -22,7 +33,9 @@ export {
 export const BOUNDS = woods.bounds;
 export const LANDMARKS = woods.landmarks;
 export const SPAWN = woods.spawn;
-export const PRESETS = Object.freeze(['daylight', 'sunset', 'starlight']);
+// The light moves through the day in this order: day, golden sunset, night, then dawn.
+export const PRESETS = Object.freeze(['daylight', 'sunset', 'starlight', 'dawn']);
+export { ALL_FINDS };
 export const MEMORIES = ALL_MEMORIES;
 
 const TRAIL = 1.05;
@@ -44,6 +57,50 @@ const GRAVITY = 9.4;
 const PET_SECONDS = 2.8;
 const PET_RESPONSE_SECONDS = 1.6;
 export const MOMENT_SECONDS = 2.6;
+// Sketching a find takes a little longer than a moment: a few unhurried pencil strokes.
+export const SKETCH_SECONDS = 3.4;
+
+// Each sketch subject acts as an interaction while it is visible on the path.
+const SUBJECT_INTERACTIONS = Object.freeze(Object.fromEntries(FIND_SUBJECTS.map((find) => [find.id, Object.freeze({
+  id: find.id,
+  label: `Sketch ${find.subject}`,
+  watchLabel: `Watch ${find.subject}`,
+  radius: find.radius,
+  target: find.x,
+  kind: 'sketch',
+  findId: find.id,
+  hideHud: false,
+  note: `Sketching ${find.subject} · Walk to continue`,
+  watchNote: `Watching ${find.subject} · Walk to continue`,
+})])));
+
+function isCollected(state, id) {
+  return Array.isArray(state.collection) && state.collection.includes(id);
+}
+
+// The subjects on the path right now, for the current light, weather and rare visitors.
+export function getVisibleFinds(state) {
+  return visibleSubjects(state.location, state.conditions, state.rare);
+}
+
+function sceneInteractions(state) {
+  const scene = getScene(state.location);
+  const subjects = getVisibleFinds(state).map((find) => SUBJECT_INTERACTIONS[find.id]);
+  return subjects.length ? [...scene.interactions, ...subjects] : scene.interactions;
+}
+
+export function setConditions(state, conditions = {}) {
+  if (!state) return;
+  state.conditions = {
+    time: isValidTime(conditions.time) ? conditions.time : state.conditions?.time ?? 'daylight',
+    weather: isValidWeather(conditions.weather) ? conditions.weather : state.conditions?.weather ?? 'clear',
+  };
+}
+
+function arriveIn(state, sceneId) {
+  state.rare = rollRareFinds(sceneId, state.random);
+  state.restTime = 0;
+}
 
 function resolveScene(sceneOrId) {
   if (sceneOrId && typeof sceneOrId === 'object' && typeof sceneOrId.id === 'string') return sceneOrId;
@@ -101,11 +158,12 @@ export function getAdjacentScene(stateOrLocation, direction = 1) {
   return SCENES[SCENE_ORDER[nextIndex]];
 }
 
-export function createGame(save) {
+export function createGame(save, options = {}) {
   const location = isValidSceneId(save?.location) ? save.location : DEFAULT_SCENE_ID;
   const scene = getScene(location);
   const x = clampX(save?.x, scene);
-  return {
+  const random = typeof options.random === 'function' ? options.random : Math.random;
+  const state = {
     location: scene.id,
     traveler: actor(x, scene),
     dog: actor(dogSpawnX(x, scene), scene),
@@ -120,7 +178,15 @@ export function createGame(save) {
     trailArriving: false,
     clock: 0,
     memories: Array.isArray(save?.memories) ? [...save.memories] : [],
+    collection: Array.isArray(save?.collection) ? save.collection.filter((id) => Object.hasOwn(ALL_FINDS, id)) : [],
+    conditions: { time: 'daylight', weather: 'clear' },
+    rare: {},
+    restTime: 0,
+    random,
   };
+  setConditions(state, options.conditions);
+  arriveIn(state, scene.id);
+  return state;
 }
 
 export function changeScene(state, sceneId, options = {}) {
@@ -139,6 +205,7 @@ export function changeScene(state, sceneId, options = {}) {
   state.petResponse = 0;
   state.trailFade = 0;
   state.trailArriving = false;
+  arriveIn(state, scene.id);
   return true;
 }
 
@@ -148,6 +215,8 @@ function interactionPosition(interaction, state) {
 
 export function getActiveInteraction(state) {
   if (!state?.activity) return null;
+  // A sketch keeps going even if the light or weather changes while drawing.
+  if (Object.hasOwn(SUBJECT_INTERACTIONS, state.activity)) return SUBJECT_INTERACTIONS[state.activity];
   const scene = getScene(state.location);
   return scene.interactions.find((item) => item.id === state.activity) ?? null;
 }
@@ -157,7 +226,7 @@ function nearestInteraction(state) {
   if (state.traveler.y > groundY(state.traveler.x, scene) + 0.03) return null;
   let nearest = null;
   let closest = Infinity;
-  for (const interaction of scene.interactions) {
+  for (const interaction of sceneInteractions(state)) {
     const distance = Math.abs(interactionPosition(interaction, state) - state.traveler.x);
     if (distance <= interaction.radius && distance < closest) {
       nearest = interaction;
@@ -170,7 +239,17 @@ function nearestInteraction(state) {
 export function getPrompt(state) {
   if (state.activity || state.mode !== 'play') return null;
   const interaction = nearestInteraction(state);
-  return interaction ? { id: interaction.id, label: interaction.label, kind: interaction.kind } : null;
+  if (!interaction) return null;
+  const label = interaction.findId && isCollected(state, interaction.findId) ? interaction.watchLabel : interaction.label;
+  return { id: interaction.id, label, kind: interaction.kind, find: interaction.findId ?? null };
+}
+
+// The note under the HUD while an activity runs; sketches turn into watching once drawn.
+export function getActivityNote(state) {
+  const active = getActiveInteraction(state);
+  if (!active) return '';
+  if (active.findId && state.sketchedBefore) return active.watchNote;
+  return active.note || '';
 }
 
 function openWalk(state) {
@@ -188,11 +267,19 @@ function startInteraction(state, interaction, event) {
   event.action = interaction.id;
 
   const targetX = interactionPosition(interaction, state);
-  if (interaction.kind === 'pet' || interaction.kind === 'rest' || interaction.kind === 'moment') {
+  if (interaction.kind === 'pet' || interaction.kind === 'rest' || interaction.kind === 'moment' || interaction.kind === 'sketch') {
     traveler.facing = Math.sign(targetX - traveler.x) || traveler.facing;
   }
   if (interaction.kind === 'rest') {
     state.mode = 'rest';
+  }
+
+  if (interaction.findId) {
+    state.sketchedBefore = isCollected(state, interaction.findId);
+    if (!state.sketchedBefore) {
+      state.collection.push(interaction.findId);
+      event.find = interaction.findId;
+    }
   }
 
   const memoryId = interaction.memoryId;
@@ -264,6 +351,8 @@ function updateTraveler(state, scene, input, dt) {
     traveler.animation = 'sit';
   } else if (active?.kind === 'pet' || active?.kind === 'moment') {
     traveler.animation = 'pet';
+  } else if (active?.kind === 'sketch') {
+    traveler.animation = 'idle';
   } else {
     traveler.animation = Math.abs(traveler.vx) > 0.07 ? 'walk' : 'idle';
   }
@@ -303,6 +392,10 @@ function updateDog(state, scene, dt) {
   } else if (active?.kind === 'moment') {
     dog.facing = Math.sign(traveler.x - dog.x) || dog.facing;
     dog.animation = 'wag';
+  } else if (active?.kind === 'sketch') {
+    // The dog sits politely so the subject is not startled.
+    dog.facing = Math.sign(active.target - dog.x) || dog.facing;
+    dog.animation = 'sit';
   } else if (mode === 'rest') {
     dog.facing = traveler.facing;
     dog.animation = 'sit';
@@ -343,15 +436,34 @@ function advanceTrail(state, scene, direction, dt, event) {
   state.cameraLead = exit * CAMERA_LEAD;
   state.cameraX = clampCamera(entry + state.cameraLead, nextScene);
   state.trailArriving = true;
+  arriveIn(state, nextScene.id);
   event.looped = true;
   event.sceneChanged = nextScene.id;
   event.sceneDirection = exit;
 }
 
+// Resting a while in the right light or weather writes that moment into the journal.
+function recordRestMoment(state, dt, event) {
+  if (state.mode !== 'rest') {
+    state.restTime = 0;
+    return;
+  }
+  const before = state.restTime;
+  state.restTime += dt;
+  if (before >= REST_MOMENT_SECONDS || state.restTime < REST_MOMENT_SECONDS) return;
+  const moment = FIND_MOMENTS.find((find) => find.sceneId === state.location
+    && matchesConditions(find, state.conditions)
+    && !isCollected(state, find.id));
+  if (moment) {
+    state.collection.push(moment.id);
+    event.find = moment.id;
+  }
+}
+
 export function updateGame(state, input = {}, delta = 0) {
   const dt = Math.min(0.05, Math.max(0, Number.isFinite(delta) ? delta : 0));
   const scene = getScene(state.location);
-  const event = { memory: null, action: null };
+  const event = { memory: null, action: null, find: null };
   setMode(state, input, event);
   state.clock += dt;
   state.petResponse = Math.max(0, state.petResponse - dt);
@@ -363,12 +475,13 @@ export function updateGame(state, input = {}, delta = 0) {
       openWalk(state);
       state.petResponse = PET_RESPONSE_SECONDS;
     }
-  } else if (active?.kind === 'moment') {
+  } else if (active?.kind === 'moment' || active?.kind === 'sketch') {
     state.activityTime += dt;
-    if (state.activityTime >= MOMENT_SECONDS) {
+    if (state.activityTime >= (active.kind === 'sketch' ? SKETCH_SECONDS : MOMENT_SECONDS)) {
       openWalk(state);
     }
   }
+  recordRestMoment(state, dt, event);
 
   updateTraveler(state, scene, input, dt);
   updateDog(state, scene, dt);

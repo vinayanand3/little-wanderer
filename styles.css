@@ -76,6 +76,47 @@ dl{display:grid;grid-template-columns:1fr 1fr;gap:.3rem;font-size:.85rem}dd{marg
 #entries h3{margin:.65rem .25rem 0;font-size:1.25rem;color:#5a3a1c}
 #entries p{margin:.35em .25rem 0;line-height:1.5;color:#4a3826;font-size:.95rem}
 body.reduced-motion #entries article{transform:none}
+/* The journal: one page per world, with pencil-and-wash sketches and postcards of moments. */
+dialog[data-panel="journal"]{width:min(94vw,46rem)}
+.journal-tabs{display:flex;gap:.35rem;overflow-x:auto;padding:.1rem .1rem .55rem;margin:0 -.1rem .4rem;scrollbar-width:thin}
+.journal-tab{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-start;gap:.05rem;padding:.4rem .7rem;font-size:.8rem;background:#2a2219;border-color:#f4d3a433}
+.journal-tab small{color:#c9b394;font-size:.68rem;letter-spacing:.06em}
+.journal-tab[aria-selected="true"]{background:#f1d5a3;color:var(--ink);border-color:#fff0da}
+.journal-tab[aria-selected="true"] small{color:#6a4e2e}
+.journal-page{padding:1rem 1rem 1.2rem;border-radius:.5rem;background:linear-gradient(170deg,#f6ead2,#ead8b8);color:#3b2c1d;box-shadow:inset 0 0 0 1px #fff6e455,0 .5rem 1.4rem #0d0a0766}
+.journal-page-head{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;flex-wrap:wrap;border-bottom:1px dashed #8a6a4a66;padding-bottom:.45rem;margin-bottom:.6rem}
+#entries .journal-page-title{margin:0;font-size:1.55rem;color:#5a3a1c}
+#entries .journal-tally{margin:0;font-size:.8rem;color:#7a5a3a;font-style:italic}
+.journal-page .journal-group-title{color:#8a6a4a;margin:.9rem 0 .45rem}
+.sketch-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr));gap:.6rem}
+.sketch{margin:0;padding:.5rem .5rem .6rem;border-radius:.35rem;background:#fbf4e4;box-shadow:inset 0 0 0 1px #8a6a4a2e;display:flex;flex-direction:column;align-items:center;text-align:center}
+#entries .sketch canvas{position:static;inset:auto;background:none;height:5.2rem;width:auto;max-width:100%;object-fit:contain;filter:sepia(.35) saturate(.85) contrast(.95);mix-blend-mode:multiply}
+#entries .sketch-missing canvas{filter:brightness(0);opacity:.13}
+.sketch figcaption{margin-top:.35rem;display:grid;gap:.15rem}
+.sketch strong{font-family:Fraunces,Georgia,serif;font-weight:400;font-size:1rem;color:#5a3a1c}
+.sketch span{font-size:.78rem;line-height:1.4;color:#5e4a34}
+.sketch-missing strong{color:#8a7050;font-style:italic}
+.sketch-rare:not(.sketch-missing){box-shadow:inset 0 0 0 1px #c99a4a88,0 0 0 2px #e8be7933}
+.moment-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(12.5rem,1fr));gap:.2rem .7rem}
+#entries .moment-cards article{margin:.4rem 0}
+#entries .postcard-blank{background:#efe2c6;box-shadow:inset 0 0 0 1px #8a6a4a33}
+#entries .postcard-blank .postcard-view{background:repeating-linear-gradient(135deg,#e2d2b2 0 6px,#e8dabd 6px 12px);box-shadow:inset 0 0 0 1px #8a6a4a33}
+#entries .postcard-blank h3{color:#8a7050;font-style:italic}
+#entries .postcard-blank p{color:#6e5a40;font-size:.85rem}
+#entries .postcard-view{position:relative;overflow:hidden}
+#entries .postcard-view[data-time],#entries .postcard-view[data-weather]{isolation:isolate}
+#entries .postcard-view[data-time]::before,#entries .postcard-view[data-weather]::after{content:"";position:absolute;inset:0;pointer-events:none}
+#entries .postcard-view[data-time="dawn"]::before{background:linear-gradient(180deg,#f4b8c066,#ffe9d244 45%,#fff4f055);mix-blend-mode:screen}
+#entries .postcard-view[data-time="sunset"]::before{background:linear-gradient(180deg,#ff9a5a55,#ffcf8a33);mix-blend-mode:overlay}
+#entries .postcard-view[data-time="starlight"]::before{background:linear-gradient(180deg,#0d1a3acc,#1d2a4a99);mix-blend-mode:multiply}
+#entries .postcard-view[data-weather="rain"]::after{background:repeating-linear-gradient(100deg,transparent 0 7px,#e8f0ff55 7px 8px),linear-gradient(#8a96a466,#8a96a466)}
+#entries .postcard-view[data-weather="snow"]::after{background:radial-gradient(circle,#fff 0 1.3px,transparent 1.8px) 0 0/14px 16px,radial-gradient(circle,#fffe 0 1px,transparent 1.5px) 7px 8px/11px 13px,linear-gradient(#e6eef855,#e6eef855)}
+@media (max-width:520px){
+  .journal-page{padding:.75rem .7rem 1rem}
+  .sketch-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
+  #entries .sketch canvas{height:4.2rem}
+  .moment-cards{grid-template-columns:1fr}
+}
 
 #asset-warning{position:absolute;bottom:0;left:0;padding:.4rem .65rem;background:#271e13;color:#ffe4b7;font-size:.75rem}
 

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Sketch sheet</title></head>
+<!-- A contact sheet of every collection drawing, for checking the art. Serve the repo root and open this page. -->
+<body style="background:#f3ead8;margin:0;display:flex;flex-wrap:wrap;gap:10px;padding:10px">
+<script type="module">
+import { FIND_SUBJECTS } from '../src/finds.mjs';
+import { sketchCanvas } from '../src/sketches.js';
+for (const find of FIND_SUBJECTS) {
+  const card = document.createElement('div');
+  card.style.cssText = 'border:1px solid #ccb;padding:4px;font:12px sans-serif';
+  const canvas = sketchCanvas(find.id, 120);
+  canvas.style.height = '120px';
+  card.append(canvas, document.createElement('br'), find.id);
+  document.body.append(card);
+}
+document.title = 'done';
+</script>
+</body>
+</html>
