@@ -6,6 +6,7 @@ import {
   getScene,
   isValidSceneId,
 } from './gameplay.mjs';
+import { ALL_FINDS, isValidWeather } from './finds.mjs';
 
 export const STORAGE_KEY = 'little-wanderer:journey';
 export const DEFAULT_SETTINGS = Object.freeze({
@@ -14,6 +15,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   effects: 0.45,
   muted: false,
   preset: 'daylight',
+  weather: 'clear',
   reducedMotion: false,
   hideHud: false,
   timeFlow: false,
@@ -30,6 +32,7 @@ export function normalizeSettings(value) {
     effects: volume(value?.effects, DEFAULT_SETTINGS.effects),
     muted: value?.muted === true,
     preset: PRESETS.includes(value?.preset) ? value.preset : DEFAULT_SETTINGS.preset,
+    weather: isValidWeather(value?.weather) ? value.weather : DEFAULT_SETTINGS.weather,
     reducedMotion: value?.reducedMotion === true,
     hideHud: value?.hideHud === true,
     timeFlow: value?.timeFlow === true,
@@ -40,11 +43,14 @@ export function normalizeSave(value) {
   if (!value || value.version !== 1 || !isValidSceneId(value.location)) return null;
   const scene = getScene(value.location);
   const memories = Array.isArray(value.memories) ? value.memories : [];
+  const collection = Array.isArray(value.collection) ? value.collection : [];
   return {
     version: 1,
     location: scene.id,
     x: clampX(value.x ?? scene.spawn, scene),
     memories: [...new Set(memories.filter((id) => typeof id === 'string' && Object.hasOwn(ALL_MEMORIES, id)))],
+    // Sketches and moments for the journal's collection pages (added later, so optional).
+    collection: [...new Set(collection.filter((id) => typeof id === 'string' && Object.hasOwn(ALL_FINDS, id)))],
     settings: normalizeSettings(value.settings),
   };
 }
@@ -68,6 +74,7 @@ export function saveGame(storage, state, settings) {
       location,
       x: state?.traveler?.x,
       memories: state?.memories,
+      collection: state?.collection,
       settings,
     });
     if (!save) return false;

@@ -60,7 +60,9 @@ function startSilentKeeper() {
 }
 
 export function createAudio(initialScene) {
-  let context, channels, master, windFilter, windGain, waterFilter, waterGain, birds, lofi;
+  let context, channels, master, windFilter, windGain, waterFilter, waterGain, rainFilter, rainGain, birds, lofi;
+  // Light and weather: rain adds a soft hiss, snow muffles the wind, birds rest at night and in rain.
+  let conditions = { time: 'daylight', weather: 'clear' };
   // The wind and water beds sit well under the music, as a soft texture rather than a hiss.
   const BED = 0.3;
   let nextBird = 0;
@@ -110,8 +112,11 @@ export function createAudio(initialScene) {
   function applySceneParameters(rampSeconds = 0.55) {
     if (!context || !windFilter || !waterFilter) return;
     const now = context.currentTime;
-    windFilter.frequency.setTargetAtTime(sceneAudio.windFreq, now, rampSeconds);
-    windGain.setTargetAtTime(sceneAudio.windLevel * BED, now, rampSeconds);
+    const snowing = conditions.weather === 'snow';
+    const raining = conditions.weather === 'rain';
+    windFilter.frequency.setTargetAtTime(sceneAudio.windFreq * (snowing ? 0.6 : 1), now, rampSeconds);
+    windGain.setTargetAtTime(sceneAudio.windLevel * BED * (snowing ? 0.55 : 1), now, rampSeconds);
+    rainGain?.setTargetAtTime(raining ? 0.11 : 0, now, Math.max(rampSeconds, 2.2));
     waterFilter.frequency.setTargetAtTime(sceneAudio.waterFreq * 2.2, now, rampSeconds);
     waterLevel = sceneAudio.waterBase;
     waterGain.setTargetAtTime(waterLevel * BED, now, rampSeconds);
@@ -166,6 +171,10 @@ export function createAudio(initialScene) {
           waterFilter = stream.filter;
           waterGain = stream.gain;
           waterLevel = sceneAudio.waterBase;
+          const rain = noise('bandpass', 1900, 0, channels.ambience, 913);
+          rainFilter = rain.filter;
+          rainFilter.Q.value = 0.4;
+          rainGain = rain.gain;
           birds = channels.ambience;
           nextBird = context.currentTime + 2.5;
           lofi = createLofi(context, channels.music);
@@ -193,6 +202,11 @@ export function createAudio(initialScene) {
         nextMusician = now + 1.2;
       }
       lofi?.setStyle(sceneAudio.lofi);
+    },
+    setConditions(value) {
+      if (value?.time === conditions.time && value?.weather === conditions.weather) return;
+      conditions = { time: value?.time ?? 'daylight', weather: value?.weather ?? 'clear' };
+      applySceneParameters(1.2);
     },
     get running() { return context?.state === 'running'; },
     settings(value) { settings = value; sync(); },
@@ -228,8 +242,11 @@ export function createAudio(initialScene) {
         nextMusician = now + 4.4;
       }
       if (sceneAudio.birdStyle !== 'none' && now > nextBird) {
-        playAmbientVoice(now);
-        nextBird = now + sceneAudio.birdInterval + Math.sin(now) * 2.5;
+        const quiet = conditions.weather === 'rain' || (conditions.time === 'starlight' && sceneAudio.birdStyle !== 'chime');
+        if (!quiet) playAmbientVoice(now);
+        // The dawn chorus is a little busier.
+        const pace = conditions.time === 'dawn' ? 0.6 : 1;
+        nextBird = now + sceneAudio.birdInterval * pace + Math.sin(now) * 2.5;
       }
       lofi?.schedule(now);
     },

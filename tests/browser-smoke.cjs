@@ -24,6 +24,8 @@ async function check() {
     const page = await context.newPage();
     page.setDefaultTimeout(10000);
     await page.addInitScript(() => {
+      // Arrivals roll weather and rare visitors; a fixed roll keeps every run clear, with rare finds about.
+      Math.random = () => 0.01;
       const NativeAudioContext = window.AudioContext;
       window.testAudioContexts = [];
       window.AudioContext = class extends NativeAudioContext {
@@ -135,8 +137,28 @@ async function check() {
     assert.equal((await state()).preset, 'starlight');
     await capture('woods-starlight');
     await key('t');
+    await step(1200);
+    assert.equal((await state()).preset, 'dawn');
+    assert.equal(await page.locator('#preset-label').textContent(), 'Dawn');
+    await capture('woods-dawn');
+    await key('t');
     await step(400);
     assert.equal((await state()).preset, 'daylight');
+
+    // Weather: rain, then snow, then clear again, named beside the light.
+    await key('w');
+    await step(6000);
+    assert.equal((await state()).weather, 'rain');
+    assert.equal(await page.locator('#preset-label').textContent(), 'Daylight · Soft rain');
+    await capture('woods-rain');
+    await key('w');
+    await step(6000);
+    assert.equal((await state()).weather, 'snow');
+    await capture('woods-snow');
+    await key('w');
+    await step(6000);
+    assert.equal((await state()).weather, 'clear');
+    checks.push('Dawn light, and rain and snow cycling with the Weather key');
 
     // Pet companion
     await key('e');
@@ -152,6 +174,20 @@ async function check() {
     assert.equal(await page.locator('#mode-note').textContent(), 'Your companion settles beside you');
     await step(180);
     checks.push('Title, start, pinned CDN, local art, audio gesture, cottage presets, pet pose, companion response and memory');
+
+    // Collections: sketch the asters by the cottage, then the sketch is only watched next time.
+    await walkTo(-8.5);
+    assert.equal((await state()).prompt?.label, 'Sketch the wild asters');
+    await key('e');
+    assert.equal((await state()).activity, 'woods-asters');
+    assert.deepEqual((await state()).collection, ['woods-asters']);
+    await step(1200);
+    await capture('sketch-asters');
+    await step(2600);
+    assert.equal((await state()).activity, null);
+    assert.equal((await state()).prompt?.label, 'Watch the wild asters');
+    await walkTo(-7);
+    checks.push('Sketching a find records it once in the collection');
 
     // Capture 3 distinct phases of the traveler's live walk cycle (after 130ms pose crossfade)
     await page.keyboard.down('ArrowRight');
@@ -266,6 +302,7 @@ async function check() {
     assert.ok(crossedEast.dog.x < crossedEast.traveler.x);
     await capture('trail-to-water-city-sunset');
     // Reset to daylight for remaining world captures
+    await key('t');
     await key('t');
     await key('t');
     await step(120);
@@ -411,8 +448,16 @@ async function check() {
     await page.keyboard.press('j');
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('heading', { name: 'Memory Journal' }).waitFor();
-    assert.equal(await dialog.locator('.journal-group').count(), 5);
-    assert.equal(await dialog.locator('article').count(), 17);
+    // One page per world, opening on the world you are in (Sunset Village: 3 memories and 3 moments).
+    assert.equal(await dialog.locator('.journal-tab').count(), 5);
+    assert.equal(await dialog.locator('.journal-page').count(), 1);
+    assert.equal(await dialog.locator('.journal-page').getAttribute('data-scene'), 'sunset-village');
+    assert.equal(await dialog.locator('article').count(), 6);
+    assert.equal(await dialog.locator('article:not(.postcard-blank)').count(), 3);
+    await dialog.locator('[data-journal-scene="woods"]').click();
+    assert.equal(await dialog.locator('.journal-page').getAttribute('data-scene'), 'woods');
+    assert.equal(await dialog.locator('.sketch:not(.sketch-missing)').count(), 1);
+    assert.equal(await dialog.locator('article:not(.postcard-blank)').count(), 5);
     await capture('journal');
     const beforeMenu = await state();
     await key('ArrowLeft', 2000);
@@ -470,7 +515,7 @@ async function check() {
     await step(TRAIL_REVEAL_MS);
     const westbound = await state();
     assert.equal(westbound.location, 'sunset-village');
-    assert.equal(westbound.preset, 'starlight');
+    assert.equal(westbound.preset, 'dawn');
     assert.equal(westbound.trailFade, 0);
     assert.ok(westbound.traveler.x > 7 && westbound.traveler.x < 9.2);
     assert.ok(westbound.dog.x > westbound.traveler.x);

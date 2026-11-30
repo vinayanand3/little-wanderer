@@ -4,6 +4,9 @@ import {
   updateGame,
   getPrompt,
   getActiveInteraction,
+  getActivityNote,
+  getVisibleFinds,
+  setConditions,
   trailExitDirection,
   getAdjacentScene,
   stepPreset,
@@ -15,6 +18,8 @@ import {
 } from './gameplay.mjs';
 import { DEFAULT_SETTINGS, loadSave, saveGame } from './storage.mjs';
 import { createAudio } from './audio.js';
+import { ALL_FINDS, WEATHER_NAMES, findsForScene, rollWeather, stepWeather, weatherAllowed } from './finds.mjs';
+import { sketchCanvas } from './sketches.js';
 
 const byId = (id) => document.getElementById(id);
 const title = byId('title-screen');
@@ -31,7 +36,8 @@ const journalButton = hud.querySelector('[data-panel="journal"]');
 const saved = loadSave();
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 let settings = { ...DEFAULT_SETTINGS, reducedMotion: motionPreference.matches, ...saved?.settings };
-let game = createGame(saved);
+let game = createGame(saved, { conditions: { time: settings.preset, weather: settings.weather } });
+if (!weatherAllowed(game.location, settings.weather)) settings.weather = 'clear';
 let hasSave = Boolean(saved);
 let started = false;
 let time = 0;
@@ -58,7 +64,7 @@ const actions = {
   KeyR: 'restPressed',
   KeyC: 'scenicPressed',
 };
-const presetNames = { daylight: 'Daylight', sunset: 'Golden sunset', starlight: 'Starlight' };
+const presetNames = { daylight: 'Daylight', sunset: 'Golden sunset', starlight: 'Starlight', dawn: 'Dawn' };
 const modeNotes = {
   rest: 'Resting · Press R or walk to continue',
   scenic: 'Scenic view · Press C or walk to continue',
@@ -69,7 +75,7 @@ const panelNames = {
   settings: 'Settings',
   journal: 'Memory Journal',
 };
-const settingsFields = Object.keys(DEFAULT_SETTINGS).filter((name) => name !== 'preset');
+const settingsFields = Object.keys(DEFAULT_SETTINGS).filter((name) => name !== 'preset' && name !== 'weather');
 const lifetime = new AbortController();
 // Location changes dissolve through a warm dusk curtain (see #trail-curtain in styles.css).
 const LOCATION_FADE_MS = 900;
@@ -86,6 +92,9 @@ const TIME_FLOW_BLEND_RATE = 0.06;
 const TIME_FLOW_BLEND_SECONDS = 75;
 let timeFlowClock = 0;
 let slowLightUntil = -Infinity;
+// The journal opens on the page for the world you are in, unless you turn to another one.
+let journalScene = null;
+let findNoticeText = '';
 
 function listen(target, event, fn) {
   target.addEventListener(event, fn, { signal: lifetime.signal });
@@ -150,6 +159,7 @@ function syncUI() {
     prompt.lastElementChild.textContent = candidate.label;
   }
   const memoryNoticeActive = started && time < memoryNoticeUntil;
+  const notice = findNoticeText || 'New memory recorded in Journal';
   journalButton?.classList.toggle('journal-pulse', memoryNoticeActive);
   const quiet = started && !memoryNoticeActive && !hud.contains(document.activeElement)
     && time - lastInputAt > HUD_IDLE_SECONDS;
@@ -160,9 +170,9 @@ function syncUI() {
   modeNote.classList.toggle('companion-response', !hud.hidden);
   const baseNote = companionResponse
     ? 'Your companion settles beside you'
-    : activeInteraction?.note || modeNotes[game.mode] || '';
+    : getActivityNote(game) || modeNotes[game.mode] || '';
   const note = memoryNoticeActive
-    ? (baseNote ? `${baseNote} · New memory recorded in Journal` : 'New memory recorded in Journal')
+    ? (baseNote ? `${baseNote} · ${notice}` : notice)
     : baseNote;
   setMessage(started && !settings.hideHud ? note : '');
 }
@@ -173,7 +183,11 @@ function syncAudio() {
 // A world can name its own light, such as Water City's evening in place of daylight.
 function syncPresetLabel() {
   const scene = getScene(game.location);
-  byId('preset-label').textContent = scene?.presetNames?.[settings.preset] ?? presetNames[settings.preset];
+  const light = scene?.presetNames?.[settings.preset] ?? presetNames[settings.preset];
+  const label = settings.weather === 'clear' ? light : `${light} · ${WEATHER_NAMES[settings.weather]}`;
+  byId('preset-label').textContent = label;
+  setConditions(game, { time: settings.preset, weather: settings.weather });
+  audio.setConditions?.({ time: settings.preset, weather: settings.weather });
 }
 function syncSettings() {
   syncPresetLabel();
@@ -194,6 +208,14 @@ function cycleLight() {
   settings.preset = PRESETS[(PRESETS.indexOf(settings.preset) + 1) % PRESETS.length];
   updateSettings();
 }
+function cycleWeather() {
+  settings.weather = stepWeather(game.location, settings.weather);
+  updateSettings();
+}
+// Each arrival in a world brings its own weather; a world without snow never gets it.
+function arriveWeather() {
+  settings.weather = rollWeather(game.location);
+}
 function toggleMute() {
   settings.muted = !settings.muted;
   updateSettings();
@@ -204,59 +226,145 @@ function postcardFraming(entry) {
   const scene = SCENE_LIST.find((item) => item.id === entry.sceneId);
   if (!scene?.plateAsset) return null;
   const interaction = scene.interactions.find((item) => item.memoryId === entry.id);
-  const worldX = typeof interaction?.target === 'number' ? interaction.target : scene.spawn;
+  const worldX = typeof interaction?.target === 'number' ? interaction.target : (entry.x ?? scene.spawn);
   const u = 0.5 + worldX / (scene.plateWidth ?? 28.8);
   return { plate: scene.plateAsset, x: Math.round(Math.min(1, Math.max(0, u)) * 1000) / 10 };
+}
+
+function journalCount(sceneId) {
+  const scene = getScene(sceneId);
+  const { subjects, moments } = findsForScene(sceneId);
+  const memoryIds = Object.keys(scene.memories);
+  const total = subjects.length + moments.length + memoryIds.length;
+  const found = [...subjects, ...moments].filter((find) => game.collection.includes(find.id)).length
+    + memoryIds.filter((id) => game.memories.includes(id)).length;
+  return { found, total };
+}
+
+function postcard(entry, { found, title, body, weather, time, index }) {
+  const article = document.createElement('article');
+  article.className = found ? 'postcard' : 'postcard postcard-blank';
+  article.style.setProperty('--tilt', `${index % 2 ? 0.6 : -0.5}deg`);
+  const view = document.createElement('div');
+  view.className = 'postcard-view';
+  view.setAttribute('aria-hidden', 'true');
+  if (found) {
+    const framing = postcardFraming(entry);
+    if (framing) {
+      view.style.backgroundImage = `url("assets/${framing.plate}")`;
+      view.style.backgroundPosition = `${framing.x}% 68%`;
+    }
+    if (weather) view.dataset.weather = weather;
+    if (time) view.dataset.time = time;
+  }
+  const heading = document.createElement('h3');
+  const text = document.createElement('p');
+  heading.textContent = title;
+  text.textContent = body;
+  article.append(view, heading, text);
+  return article;
 }
 
 function showJournal() {
   const entries = byId('entries');
   entries.replaceChildren();
-  const discovered = game.memories
-    .map((id) => MEMORIES[id])
-    .filter(Boolean);
-  if (!discovered.length) {
-    const empty = document.createElement('p');
-    empty.textContent = 'Quiet moments you discover will appear here.';
-    entries.append(empty);
-    return;
+  const sceneId = SCENE_LIST.some((scene) => scene.id === journalScene) ? journalScene : game.location;
+
+  // One page per world. The tabs scroll sideways on narrow screens.
+  const tabs = document.createElement('div');
+  tabs.className = 'journal-tabs';
+  tabs.setAttribute('role', 'tablist');
+  tabs.setAttribute('aria-label', 'Journal pages');
+  for (const scene of SCENE_LIST) {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.className = 'journal-tab';
+    tab.setAttribute('role', 'tab');
+    tab.dataset.journalScene = scene.id;
+    tab.setAttribute('aria-selected', String(scene.id === sceneId));
+    const { found, total } = journalCount(scene.id);
+    const name = document.createElement('span');
+    name.textContent = scene.name;
+    const count = document.createElement('small');
+    count.textContent = `${found}/${total}`;
+    tab.append(name, count);
+    tabs.append(tab);
   }
-  const grouped = new Map();
-  for (const scene of SCENE_LIST) grouped.set(scene.id, { name: scene.name, items: [] });
-  for (const entry of discovered) {
-    if (!grouped.has(entry.sceneId)) {
-      grouped.set(entry.sceneId, { name: entry.sceneName ?? entry.sceneId, items: [] });
+  entries.append(tabs);
+
+  const scene = getScene(sceneId);
+  const page = document.createElement('section');
+  page.className = 'journal-page journal-group';
+  page.setAttribute('role', 'tabpanel');
+  page.dataset.scene = scene.id;
+  const { found, total } = journalCount(scene.id);
+  const head = document.createElement('header');
+  head.className = 'journal-page-head';
+  const title = document.createElement('h3');
+  title.className = 'journal-page-title';
+  title.textContent = scene.name;
+  const tally = document.createElement('p');
+  tally.className = 'journal-tally';
+  tally.textContent = found ? `${found} of ${total} found here` : 'Nothing written here yet';
+  head.append(title, tally);
+  page.append(head);
+
+  const { subjects, moments } = findsForScene(scene.id);
+  const sketchHeading = document.createElement('h4');
+  sketchHeading.className = 'journal-group-title';
+  sketchHeading.textContent = 'Sketches';
+  const grid = document.createElement('div');
+  grid.className = 'sketch-grid';
+  for (const find of subjects) {
+    const known = game.collection.includes(find.id);
+    const figure = document.createElement('figure');
+    figure.className = known ? 'sketch' : 'sketch sketch-missing';
+    if (find.rare) figure.classList.add('sketch-rare');
+    const canvas = sketchCanvas(find.id, 92);
+    if (canvas) {
+      canvas.setAttribute('aria-hidden', 'true');
+      figure.append(canvas);
     }
-    grouped.get(entry.sceneId).items.push(entry);
+    const caption = document.createElement('figcaption');
+    const name = document.createElement('strong');
+    name.textContent = known ? find.name : 'Not yet seen';
+    const note = document.createElement('span');
+    note.textContent = known ? find.body : find.hint;
+    caption.append(name, note);
+    figure.append(caption);
+    grid.append(figure);
   }
-  for (const group of grouped.values()) {
-    if (!group.items.length) continue;
-    const section = document.createElement('section');
-    section.className = 'journal-group';
-    const locationHeading = document.createElement('h3');
-    locationHeading.className = 'journal-group-title';
-    locationHeading.textContent = group.name;
-    section.append(locationHeading);
-    group.items.forEach((entry, index) => {
-      const article = document.createElement('article');
-      article.style.setProperty('--tilt', `${index % 2 ? 0.6 : -0.5}deg`);
-      const view = document.createElement('div');
-      view.className = 'postcard-view';
-      view.setAttribute('aria-hidden', 'true');
-      const framing = postcardFraming(entry);
-      if (framing) {
-        view.style.backgroundImage = `url("assets/${framing.plate}")`;
-        view.style.backgroundPosition = `${framing.x}% 68%`;
-      }
-      const heading = document.createElement('h3');
-      const body = document.createElement('p');
-      heading.textContent = entry.title;
-      body.textContent = entry.body;
-      article.append(view, heading, body);
-      section.append(article);
-    });
-    entries.append(section);
+  page.append(sketchHeading, grid);
+
+  const momentHeading = document.createElement('h4');
+  momentHeading.className = 'journal-group-title';
+  momentHeading.textContent = 'Moments';
+  const cards = document.createElement('div');
+  cards.className = 'moment-cards';
+  let index = 0;
+  for (const [id, memory] of Object.entries(scene.memories)) {
+    const known = game.memories.includes(id);
+    const interaction = scene.interactions.find((item) => item.memoryId === id);
+    cards.append(postcard(memory, {
+      found: known,
+      title: known ? memory.title : 'A moment to find',
+      body: known ? memory.body : (interaction?.label ?? 'Somewhere along the path'),
+      index: index++,
+    }));
   }
+  for (const moment of moments) {
+    const known = game.collection.includes(moment.id);
+    cards.append(postcard({ ...moment, x: scene.spawn + 4 }, {
+      found: known,
+      title: known ? moment.name : 'A moment to find',
+      body: known ? moment.body : moment.hint,
+      weather: moment.weather?.[0],
+      time: moment.times?.[0],
+      index: index++,
+    }));
+  }
+  page.append(momentHeading, cards);
+  entries.append(page);
 }
 
 function showLocations() {
@@ -312,6 +420,7 @@ async function completeTrailSceneChange(sceneId, direction = 1) {
   syncUI();
   try {
     settings.preset = stepPreset(settings.preset, direction);
+    arriveWeather();
     timeFlowClock = 0;
     slowLightUntil = -Infinity;
     syncSettings();
@@ -344,6 +453,8 @@ async function selectLocation(sceneId) {
   await waitMs(fadeMs);
   try {
     changeScene(game, sceneId);
+    arriveWeather();
+    syncSettings();
     await applySceneChange(game.location);
     persist();
     render();
@@ -363,11 +474,13 @@ function openPanel(name) {
   if (!dialog.open) focusReturn = document.activeElement;
   for (const key of Object.keys(panelNames)) byId(key + '-panel').hidden = key !== name;
   byId('panel-title').textContent = panelNames[name];
+  dialog.dataset.panel = name;
   let initialFocus = byId('close-panel');
   if (name === 'pause') initialFocus = byId('resume');
   else if (name === 'locations') initialFocus = showLocations() ?? byId('close-panel');
   else if (name === 'journal') {
     memoryNoticeUntil = 0;
+    journalScene = game.location;
     showJournal();
     syncUI();
   }
@@ -390,7 +503,7 @@ async function start(continuing) {
   // Start sound while still inside the tap; after an await, phones treat it as unprompted.
   void audio.unlock();
   const previousLocation = game.location;
-  if (!continuing) game = createGame();
+  if (!continuing) game = createGame(null, { conditions: { time: settings.preset, weather: settings.weather } });
   if (game.location !== previousLocation) {
     await applySceneChange(game.location);
   }
@@ -427,20 +540,26 @@ function simulate(dt) {
       timeFlowClock = 0;
       slowLightUntil = time + TIME_FLOW_BLEND_SECONDS;
       settings.preset = stepPreset(settings.preset, 1);
+      // As the light turns, the weather may change too.
+      if (Math.random() < 0.5) arriveWeather();
       updateSettings();
     }
   } else {
     timeFlowClock = 0;
   }
-  if (event.memory) {
+  if (event.memory || event.find) {
     audio.chime();
     memoryNoticeUntil = time + 3.2;
+    const find = event.find ? ALL_FINDS[event.find] : null;
+    findNoticeText = !find ? '' : find.collectable === 'moment'
+      ? `${find.name} · Moment kept in Journal`
+      : `${find.name} · New sketch in Journal`;
   }
   if (event.sceneChanged) {
     void completeTrailSceneChange(event.sceneChanged, event.sceneDirection ?? 1);
     return;
   }
-  if (event.memory || event.looped) persist();
+  if (event.memory || event.find || event.looped) persist();
   if (time - savedAt > 4 && Math.abs(game.traveler.x - lastSaveX) > 0.5) persist();
   audio.update(game.traveler.x);
 }
@@ -453,10 +572,31 @@ function titleCameraX() {
 function wakeHud() {
   lastInputAt = time;
 }
+// Sets for the world renderer, rebuilt only when what is on the path or in the journal changes.
+let findKey = '';
+let visibleFinds = new Set();
+let collectedKey = -1;
+let collectedFinds = new Set();
+function findSets() {
+  const visible = getVisibleFinds(game);
+  const key = game.location + ':' + visible.map((find) => find.id).join(',');
+  if (key !== findKey) {
+    findKey = key;
+    visibleFinds = new Set(visible.map((find) => find.id));
+  }
+  if (collectedKey !== game.collection.length) {
+    collectedKey = game.collection.length;
+    collectedFinds = new Set(game.collection);
+  }
+}
 function render() {
   const cameraX = started ? game.cameraX : titleCameraX();
   const lightBlendRate = time < slowLightUntil ? TIME_FLOW_BLEND_RATE : undefined;
-  world.render({ ...game, cameraX, activityTime: game.activityTime, time, reducedMotion: settings.reducedMotion, preset: settings.preset, lightBlendRate });
+  findSets();
+  world.render({
+    ...game, cameraX, activityTime: game.activityTime, time, reducedMotion: settings.reducedMotion, preset: settings.preset, lightBlendRate,
+    weather: settings.weather, finds: visibleFinds, collected: collectedFinds,
+  });
   syncUI();
 }
 function frame(now) {
@@ -493,6 +633,7 @@ listen(window, 'keydown', (event) => {
     event.preventDefault();
     beginAction(action);
   } else if (event.code === 'KeyT') cycleLight();
+  else if (event.code === 'KeyW') cycleWeather();
   else if (event.code === 'KeyM') toggleMute();
   else if (event.code === 'KeyJ') openPanel('journal');
   else if (event.code === 'Escape') {
@@ -607,6 +748,14 @@ listen(byId('main-menu'), 'click', async () => {
 listen(byId('rest'), 'click', () => beginAction('restPressed'));
 listen(byId('scenic'), 'click', () => beginAction('scenicPressed'));
 listen(byId('lighting'), 'click', cycleLight);
+listen(byId('weather'), 'click', cycleWeather);
+listen(byId('entries'), 'click', (event) => {
+  const tab = event.target.closest('[data-journal-scene]');
+  if (!tab) return;
+  journalScene = tab.dataset.journalScene;
+  showJournal();
+  byId('entries').querySelector(`[data-journal-scene="${journalScene}"]`)?.focus();
+});
 listen(byId('mute'), 'click', toggleMute);
 listen(prompt, 'click', () => beginAction('interactPressed'));
 
@@ -629,6 +778,10 @@ window.render_game_to_text = () => JSON.stringify({
   activity: game.activity,
   petResponse: game.petResponse,
   memories: game.memories,
+  weather: settings.weather,
+  collection: game.collection,
+  visibleFinds: getVisibleFinds(game).map((find) => find.id),
+  rare: game.rare,
   rendering: world.metrics(),
 });
 window.advanceTime = (ms) => {
