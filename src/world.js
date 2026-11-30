@@ -168,10 +168,12 @@ const plateFragment = `
     // the water, waterfall and blur branches would otherwise pick their mip level from
     // derivatives that phone GPUs leave undefined at a branch edge, which shows as thin
     // straight seam lines along the edges of those regions.
-    vec2 gradX = dFdx(rawSt);
-    vec2 gradY = dFdy(rawSt);
-    #define paintAt(p) textureGrad(painting, p, gradX, gradY)
-    vec3 baseColor = paintAt(st).rgb;
+    vec2 texels = vec2(textureSize(painting, 0));
+    vec2 gradX = dFdx(rawSt) * texels;
+    vec2 gradY = dFdy(rawSt) * texels;
+    float plateLod = max(0.0, 0.5 * log2(max(dot(gradX, gradX), dot(gradY, gradY))));
+    #define paintAt(p) textureLod(painting, p, plateLod)
+    vec3 baseColor = texture2D(painting, st).rgb;
     // Depth of field: the far distance and the ground nearest the viewer soften,
     // like a miniature shot with a shallow focus on the path.
     float dof = depthBlur * (smoothstep(0.58, 0.90, v) + 0.7 * (1.0 - smoothstep(0.015, 0.075, v)));
