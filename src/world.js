@@ -162,22 +162,30 @@ const plateFragment = `
 
     float cloudDrift = 0.009 * sin(elapsed * 0.035) * smoothstep(0.80, 0.91, v);
     float u = 0.5 + (sceneryPosition.x - (1.0 - depth) * cameraShift) / max(plateWidth, 1.0);
-    vec2 st = reflected(vec2(u + cloudDrift, v));
-    vec3 baseColor = texture2D(painting, st).rgb;
+    vec2 rawSt = vec2(u + cloudDrift, v);
+    vec2 st = reflected(rawSt);
+    // Sample the painting with gradients taken here, once, for the whole pixel. Samples inside
+    // the water, waterfall and blur branches would otherwise pick their mip level from
+    // derivatives that phone GPUs leave undefined at a branch edge, which shows as thin
+    // straight seam lines along the edges of those regions.
+    vec2 gradX = dFdx(rawSt);
+    vec2 gradY = dFdy(rawSt);
+    #define paintAt(p) textureGrad(painting, p, gradX, gradY)
+    vec3 baseColor = paintAt(st).rgb;
     // Depth of field: the far distance and the ground nearest the viewer soften,
     // like a miniature shot with a shallow focus on the path.
     float dof = depthBlur * (smoothstep(0.58, 0.90, v) + 0.7 * (1.0 - smoothstep(0.015, 0.075, v)));
     if (dof > 0.02) {
       vec2 r = vec2(0.0006, 0.0019) * dof;
       vec3 acc = baseColor * 2.0;
-      acc += texture2D(painting, reflected(st + vec2(r.x, 0.0))).rgb;
-      acc += texture2D(painting, reflected(st - vec2(r.x, 0.0))).rgb;
-      acc += texture2D(painting, reflected(st + vec2(0.0, r.y))).rgb;
-      acc += texture2D(painting, reflected(st - vec2(0.0, r.y))).rgb;
-      acc += texture2D(painting, reflected(st + r * 0.7)).rgb;
-      acc += texture2D(painting, reflected(st - r * 0.7)).rgb;
-      acc += texture2D(painting, reflected(st + vec2(r.x, -r.y) * 0.7)).rgb;
-      acc += texture2D(painting, reflected(st + vec2(-r.x, r.y) * 0.7)).rgb;
+      acc += paintAt(reflected(st + vec2(r.x, 0.0))).rgb;
+      acc += paintAt(reflected(st - vec2(r.x, 0.0))).rgb;
+      acc += paintAt(reflected(st + vec2(0.0, r.y))).rgb;
+      acc += paintAt(reflected(st - vec2(0.0, r.y))).rgb;
+      acc += paintAt(reflected(st + r * 0.7)).rgb;
+      acc += paintAt(reflected(st - r * 0.7)).rgb;
+      acc += paintAt(reflected(st + vec2(r.x, -r.y) * 0.7)).rgb;
+      acc += paintAt(reflected(st + vec2(-r.x, r.y) * 0.7)).rgb;
       baseColor = acc / 10.0;
     }
     vec3 color = baseColor;
@@ -194,10 +202,28 @@ const plateFragment = `
     if (elapsed > 0.0 && river + falls > 0.0) {
       float water = clamp(max(coolWater, brightWater), 0.0, 1.0);
       float whitewater = smoothstep(0.20, 0.53, min(color.r, min(color.g, color.b))) * coolWater;
+      float sheet = falls * whitewater;
       float stream = river * water * sin(st.y * 315.0 + st.x * 22.0 + elapsed * 1.05);
-      float cascade = falls * whitewater * sin(st.y * 112.0 + st.x * 211.0 - elapsed * 1.7);
-      color = texture2D(painting, reflected(st + vec2(0.0006 * stream, 0.0014 * cascade))).rgb;
-      color *= 1.0 + 0.009 * stream + 0.017 * cascade;
+      // Falling water: long thin streaks that slide down the painted cascades. Two layers at
+      // different speeds keep it from reading as one sliding texture.
+      float flowY = st.y * 64.0 + elapsed * 11.0;
+      float streakA = valueNoise(vec2(st.x * 1150.0, flowY));
+      float streakB = valueNoise(vec2(st.x * 2300.0 + 7.3, flowY * 1.7 + elapsed * 4.0));
+      float streak = streakA * 0.6 + streakB * 0.4;
+      float pull = sheet * (streak - 0.5);
+      color = paintAt(reflected(st + vec2(0.0006 * stream, 0.0035 * pull))).rgb;
+      color *= 1.0 + 0.009 * stream;
+      color = mix(color, color * (0.74 + 0.55 * streak), sheet * 0.9);
+      color += vec3(0.15, 0.16, 0.17) * smoothstep(0.6, 0.85, streak) * sheet;
+      // Churning foam where the water lands: a slow boil of bright flecks over the white water.
+      float boil = valueNoise(vec2(st.x * 420.0 + sin(elapsed * 0.7) * 0.8, st.y * 260.0 + elapsed * 2.2));
+      color += vec3(0.07, 0.075, 0.08) * smoothstep(0.58, 0.9, boil) * sheet * smoothstep(0.35, 0.75, streak);
+      // Foam spreading out across the pool from the foot of the falls.
+      float fromFalls = waterBand.y - st.y;
+      float foamZone = river * fallsBandX.w * band(st.x, fallsBandX.x, fallsBandX.y, fallsBandX.z)
+        * (1.0 - smoothstep(0.0, 0.04, fromFalls));
+      float foam = valueNoise(vec2(st.x * 380.0 + sin(elapsed * 0.5 + st.y * 90.0) * 1.5, fromFalls * 700.0 - elapsed * 1.6));
+      color += vec3(0.075, 0.08, 0.085) * smoothstep(0.6, 0.9, foam) * foamZone;
     }
 
     float lum = dot(color, vec3(0.299, 0.587, 0.114));
@@ -216,7 +242,7 @@ const plateFragment = `
         ? sin(st.y * 380.0 + elapsed * 0.9) * 0.0014 + sin(st.x * 70.0 + elapsed * 0.45) * 0.0007
         : 0.0;
       vec2 mirrorSt = reflected(vec2(st.x + ripple, waterTop + below * 1.2 + 0.006));
-      vec3 mirrored = texture2D(painting, mirrorSt).rgb * vec3(0.84, 0.92, 0.95);
+      vec3 mirrored = paintAt(mirrorSt).rgb * vec3(0.84, 0.92, 0.95);
       float nearSurface = 1.0 - smoothstep(0.0, max(waterBand.y - waterBand.x, 0.02) * 1.1, below);
       lit = mix(lit, mirrored * tint, waterMask * clamp(atmosphere.z, 0.0, 0.95) * (0.4 + 0.6 * nearSurface));
     }
@@ -355,7 +381,7 @@ const plateFragment = `
         float below = max(waterBand.y - st.y, 0.0);
         float wobble = elapsed > 0.0 ? sin(st.y * 300.0 + elapsed * 1.2) * 0.0022 : 0.0;
         vec2 mirrorSt = reflected(vec2(st.x + wobble, waterBand.y + below * 1.2 + 0.006));
-        vec2 winR = windowGlass(mirrorSt, texture2D(painting, mirrorSt).rgb);
+        vec2 winR = windowGlass(mirrorSt, paintAt(mirrorSt).rgb);
         float breakUp = elapsed > 0.0 ? 0.6 + 0.4 * sin(st.y * 520.0 + elapsed * 1.6) : 0.8;
         lit += lamp * (winR.x * 0.42 + winR.y * 0.06) * waterMask * lampsOn * breakUp;
       }
