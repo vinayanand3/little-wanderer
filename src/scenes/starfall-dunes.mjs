@@ -12,6 +12,14 @@ export const starfallDunes = Object.freeze({
   id: 'starfall-dunes',
   name: 'Starfall Dunes',
   subtitle: 'Indigo desert ridges, lantern trails, and starlight',
+  // The chapter card shown on arrival: where you are walking, and when.
+  chapter: Object.freeze({
+    lead: 'With the caravan',
+    daylight: 'in the afternoon heat',
+    sunset: 'as the dunes cool',
+    starlight: 'beneath the falling stars',
+    dawn: 'before sunrise',
+  }),
   bounds: Object.freeze({ min: -10, max: 10 }),
   spawn: -7,
   cameraLimit: 7,

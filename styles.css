@@ -190,3 +190,36 @@ body.touch .key-bar{top:calc(clamp(.65rem,3vw,2.25rem) + 3.6rem);bottom:auto}
   body.touch .key-bar{top:4.15rem;bottom:auto}
   body.touch #prompt,body.touch #mode-note.companion-response{top:calc(env(safe-area-inset-top) + 7.3rem);bottom:auto}
 }
+
+/* Chapter card: a storybook title over the scenery on arrival. It sits in the open sky,
+   fades and rises in, holds, then dissolves upward like breath on cold air. */
+#chapter-card{position:absolute;left:50%;top:21%;transform:translateX(-50%);width:min(92vw,46rem);text-align:center;pointer-events:none;color:#fff6e6;text-shadow:0 0 1.6rem #2a170b99,0 .1rem .5rem #1a0f0699;opacity:0}
+#chapter-card .card-numeral{display:block;font-size:.78rem;font-weight:600;letter-spacing:.42em;text-transform:uppercase;color:#fff0d2;margin-bottom:.7rem;padding-left:.42em}
+#chapter-card .card-name{margin:0;font-family:Fraunces,Georgia,serif;font-weight:400;font-style:italic;font-size:clamp(2.4rem,min(6.2vw,11vh),5.4rem);line-height:1;letter-spacing:-.02em}
+#chapter-card .card-rule{display:block;width:min(14rem,40vw);height:1px;margin:1.1rem auto .95rem;background:linear-gradient(90deg,transparent,#ffe2b0cc 30%,#ffe2b0cc 70%,transparent)}
+#chapter-card .card-line{margin:0;font-family:Fraunces,Georgia,serif;font-size:clamp(1rem,1.7vw,1.35rem);color:#fbe7c8;letter-spacing:.01em}
+@keyframes chapter-card{
+  0%{opacity:0;translate:0 14px;filter:blur(6px)}
+  16%{opacity:1;translate:0 0;filter:blur(0)}
+  74%{opacity:1;translate:0 0;filter:blur(0)}
+  100%{opacity:0;translate:0 -10px;filter:blur(4px)}
+}
+@keyframes chapter-card-still{0%{opacity:0}12%{opacity:1}82%{opacity:1}100%{opacity:0}}
+#chapter-card.card-showing{animation:chapter-card 6.2s cubic-bezier(.33,0,.25,1) .5s both}
+#chapter-card.card-showing .card-rule{animation:card-rule 6.2s cubic-bezier(.33,0,.25,1) .5s both}
+@keyframes card-rule{0%,8%{scale:0 1}30%,100%{scale:1 1}}
+body.reduced-motion #chapter-card.card-showing{animation:chapter-card-still 5s linear both}
+body.reduced-motion #chapter-card .card-rule{animation:none}
+@media (prefers-reduced-motion: reduce){#chapter-card.card-showing{animation:chapter-card-still 5s linear both}#chapter-card .card-rule{animation:none!important}}
+@media (max-height:500px){#chapter-card{top:16%}#chapter-card .card-rule{margin:.6rem auto .5rem}}
+@media (orientation:portrait) and (max-width:520px){#chapter-card{top:30%}}
+
+/* Softer HUD: warm frosted glass that lets the painting show through, instead of solid dark boxes. */
+.location,.key-bar,#prompt,#mode-note,.icon{background:#2a1d1259;border-color:#ffe6c22e;-webkit-backdrop-filter:blur(10px) saturate(1.15);backdrop-filter:blur(10px) saturate(1.15);box-shadow:0 .4rem 1.4rem #140c0533,inset 0 1px 0 #fff3dc1f}
+.location{border-radius:.85rem}
+.key-bar{border-radius:999px;padding:.25rem .55rem}
+.icon{border-radius:999px}
+#prompt{border-radius:999px;padding:.55rem 1.05rem}
+#prompt kbd{border-radius:999px;min-width:1.5em;text-align:center}
+#mode-note{border-radius:999px}
+.icon:hover,.key-bar button:hover{background:#6a4a2c66}
