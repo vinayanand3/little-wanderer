@@ -238,3 +238,16 @@ body.reduced-motion #chapter-card .card-rule{animation:none}
 #mode-note{font-size:.74rem;letter-spacing:.18em;text-transform:uppercase;text-shadow:0 0 1rem #1a0f07cc,0 1px 3px #1a0f07}
 body.touch .key-bar button{border:1px solid #ffe6c233;background:#2a1d1233;border-radius:999px}
 @media (max-height:500px){.location span{font-size:.72rem}.location small{font-size:.54rem}}
+/* Without boxes, a prompt just above the key bar reads as one crowded line. While a prompt is up,
+   the key bar steps aside (it returns when the prompt goes); on touch it sits at the top, so it stays.
+   A soft dark wash behind the prompt keeps it legible over bright paint. */
+body:not(.touch) #hud:has(#prompt:not([hidden])) .key-bar:not(:focus-within){opacity:0;transition:opacity .5s ease}
+body:not(.touch) #hud:has(#prompt:not([hidden])) .key-bar:not(:focus-within) button{pointer-events:none}
+body:not(.touch) #hud .key-bar{transition:opacity .9s ease}
+#prompt,#mode-note{background:radial-gradient(ellipse at center,#1a0f0770 0%,#1a0f0738 55%,transparent 78%)}
+@media (orientation:landscape) and (max-height:500px){
+  body.touch #prompt,body.touch #mode-note.companion-response{top:calc(env(safe-area-inset-top) + 8.4rem);bottom:auto}
+}
+@media (orientation:portrait) and (max-width:520px){
+  body.touch #prompt,body.touch #mode-note.companion-response{bottom:calc(env(safe-area-inset-bottom) + 1.15rem);top:auto}
+}
